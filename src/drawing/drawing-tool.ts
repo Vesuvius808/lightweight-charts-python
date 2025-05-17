@@ -16,6 +16,7 @@ export class DrawingTool {
 
     private _drawings: Drawing[] = [];
     private _activeDrawing: Drawing | null = null;
+    private _selectedDrawing: Drawing | null = null;
     private _isDrawing: boolean = false;
     private _drawingType: (new (...args: any[]) => Drawing) | null = null;
 
@@ -45,6 +46,10 @@ export class DrawingTool {
         return this._drawings;
     }
 
+    get selectedDrawing() {
+        return this._selectedDrawing;
+    }
+
     addNewDrawing(drawing: Drawing) {
         this._series.attachPrimitive(drawing);
         this._drawings.push(drawing);
@@ -55,6 +60,9 @@ export class DrawingTool {
         const idx = this._drawings.indexOf(d);
         if (idx == -1) return;
         this._drawings.splice(idx, 1)
+        if (this._selectedDrawing === d) {
+            this._selectedDrawing = null;
+        }
         d.detach();
     }
 
@@ -86,24 +94,37 @@ export class DrawingTool {
     }
 
     private _onClick(param: MouseEventParams) {
-        if (!this._isDrawing) return;
+        if (this._isDrawing) {
+            const point = Drawing._eventToPoint(param, this._series);
+            if (!point) return;
 
-        const point = Drawing._eventToPoint(param, this._series);
-        if (!point) return;
+            if (this._activeDrawing == null) {
+                if (this._drawingType == null) return;
 
-        if (this._activeDrawing == null) {
-            if (this._drawingType == null) return;
+                this._activeDrawing = new this._drawingType(point, point);
+                this._series.attachPrimitive(this._activeDrawing);
+                if (this._drawingType == HorizontalLine) this._onClick(param);
+            }
+            else {
+                this._drawings.push(this._activeDrawing);
+                this.stopDrawing();
 
-            this._activeDrawing = new this._drawingType(point, point);
-            this._series.attachPrimitive(this._activeDrawing);
-            if (this._drawingType == HorizontalLine) this._onClick(param);
-        }
-        else {
-            this._drawings.push(this._activeDrawing);
-            this.stopDrawing();
-
-            if (!this._finishDrawingCallback) return;
-            this._finishDrawingCallback();
+                if (!this._finishDrawingCallback) return;
+                this._finishDrawingCallback();
+            }
+        } else {
+            if (Drawing.hoveredObject) {
+                if (this._selectedDrawing && this._selectedDrawing !== Drawing.hoveredObject) {
+                    this._selectedDrawing.setSelected(false);
+                }
+                this._selectedDrawing = Drawing.hoveredObject;
+                this._selectedDrawing.setSelected(true);
+            } else {
+                if (this._selectedDrawing) {
+                    this._selectedDrawing.setSelected(false);
+                    this._selectedDrawing = null;
+                }
+            }
         }
     }
 

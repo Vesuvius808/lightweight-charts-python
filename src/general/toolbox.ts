@@ -43,10 +43,29 @@ export class ToolBox {
         new ContextMenu(this.saveDrawings, this._drawingTool);
 
         commandFunctions.push((event: KeyboardEvent) => {
+            if (this._handlerID !== window.handlerInFocus) return false;
+
             if ((event.metaKey || event.ctrlKey) && event.code === 'KeyZ') {
+                event.preventDefault();
                 const drawingToDelete = this._drawingTool.drawings.pop();
-                if (drawingToDelete) this._drawingTool.delete(drawingToDelete)
+                if (drawingToDelete) {
+                    if (this._drawingTool.selectedDrawing === drawingToDelete) {
+                        drawingToDelete.setSelected(false);
+                    }
+                    this._drawingTool.delete(drawingToDelete);
+                    this.saveDrawings();
+                }
                 return true;
+            }
+            if (event.key === 'Backspace' || event.key === 'Delete') {
+                if (window.textBoxFocused) return false;
+                const selected = this._drawingTool.selectedDrawing;
+                if (selected) {
+                    event.preventDefault();
+                    this._drawingTool.delete(selected);
+                    this.saveDrawings();
+                    return true;
+                }
             }
             return false;
         });

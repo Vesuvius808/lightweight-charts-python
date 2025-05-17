@@ -23,11 +23,13 @@ export enum InteractionState {
 export abstract class Drawing extends PluginBase {
     _paneViews: DrawingPaneView[] = [];
     _options: DrawingOptions;
+    protected _originalOptions: DrawingOptions;
 
     abstract _type: string;
     protected _points: (Point|null)[] = [];
 
     protected _state: InteractionState = InteractionState.NONE;
+    public _isSelected: boolean = false;
 
     protected _startDragPoint: Point | null = null;
     protected _latestHoverPoint: any | null = null;
@@ -47,6 +49,7 @@ export abstract class Drawing extends PluginBase {
             ...defaultOptions,
             ...options,
         };
+        this._originalOptions = { ...this._options };
     }
 
     updateAllViews() {
@@ -83,7 +86,7 @@ export abstract class Drawing extends PluginBase {
 
     }
 
-    get points() {
+    public get points() {
         return this._points;
     }
 
@@ -105,12 +108,14 @@ export abstract class Drawing extends PluginBase {
             this._handleDragInteraction(param);
         } else {
             if (this._mouseIsOverDrawing(param)) {
-                if (this._state != InteractionState.NONE) return;
+                if (this._state != InteractionState.NONE && !this._isSelected) return;
                 this._moveToState(InteractionState.HOVERING);
                 Drawing.hoveredObject = Drawing.lastHoveredObject = this;
             } else {
-                if (this._state == InteractionState.NONE) return;
-                this._moveToState(InteractionState.NONE);
+                if (this._state == InteractionState.NONE && !this._isSelected) return;
+                if (!this._isSelected) {
+                    this._moveToState(InteractionState.NONE);
+                }
                 if (Drawing.hoveredObject === this) Drawing.hoveredObject = null;
             }
         }
@@ -177,4 +182,20 @@ export abstract class Drawing extends PluginBase {
     protected abstract _onDrag(diff: DiffPoint): void;
     protected abstract _moveToState(state: InteractionState): void;
     protected abstract _mouseIsOverDrawing(param: MouseEventParams): boolean;
+
+    public setSelected(selected: boolean): void {
+        this._isSelected = selected;
+        if (selected) {
+            this._options.lineColor = 'rgba(255, 220, 0, 0.9)';
+            this._options.width = (this._originalOptions.width || 1) + 2;
+        } else {
+            this._options.lineColor = this._originalOptions.lineColor;
+            this._options.width = this._originalOptions.width;
+            
+            if (this._state === InteractionState.HOVERING && this._latestHoverPoint && !this._mouseIsOverDrawing(this._latestHoverPoint as MouseEventParams)) {
+                 this._moveToState(InteractionState.NONE);
+            }
+        }
+        this.requestUpdate();
+    }
 }
