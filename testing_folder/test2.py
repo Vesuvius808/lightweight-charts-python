@@ -11,7 +11,7 @@ if __name__ == '__main__':
     # Create a chart instance with series_type='bar'
     # Assuming the windowing system works correctly in this environment.
     # If issues arise, 'debug=True' can be helpful.
-    chart = Chart(series_type='bar', title="Bar Chart Test")
+    chart = Chart(series_type='bar', title="Bar Chart Test", toolbox=True)
 
     # Sample OHLC data
     data = {
@@ -21,7 +21,6 @@ if __name__ == '__main__':
         'high': [13, 14, 12, 15, 16, 17, 14, 16, 17, 16],
         'low':  [9,  10, 10.5, 12, 13, 12.5, 12, 13.5, 15, 14],
         'close':[12, 11, 10.5, 14.5,15, 13, 13.5, 15.5, 15, 14.5],
-        'volume': [1000, 1200, 800, 1500, 1100, 1300, 900, 1400, 1600, 1000]
     }
     df = pd.DataFrame(data)
 
@@ -34,9 +33,6 @@ if __name__ == '__main__':
     # Add a legend
     chart.legend(visible=True)
 
-    print("Showing chart... Please close the chart window to continue.")
-    # Show the chart
     # The `block=True` argument will keep the script running until the chart window is closed.
     chart.show(block=True)
 
-    print("Chart closed.")

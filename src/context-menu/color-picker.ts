@@ -21,6 +21,7 @@ export class ColorPicker {
     private opacity: number = 0;
     private _opacitySlider: HTMLInputElement;
     private _opacityLabel: HTMLDivElement;
+    private _hexInput: HTMLInputElement;
     private rgba: number[] | undefined;
 
     constructor(saveDrawings: Function,
@@ -43,6 +44,56 @@ export class ColorPicker {
         separator.style.height = '1px'
         separator.style.width = '130px'
 
+        let hexInputDiv = document.createElement('div')
+        hexInputDiv.style.margin = '10px'
+        hexInputDiv.style.display = 'flex'
+        hexInputDiv.style.alignItems = 'center'
+
+        let hexLabel = document.createElement('span')
+        hexLabel.innerText = 'Hex:'
+        hexLabel.style.color = 'lightgray'
+        hexLabel.style.fontSize = '12px'
+        hexLabel.style.marginRight = '5px'
+        hexInputDiv.appendChild(hexLabel)
+
+        this._hexInput = document.createElement('input')
+        this._hexInput.type = 'text'
+        this._hexInput.placeholder = '#RRGGBB'
+        this._hexInput.style.width = '70px'
+        this._hexInput.style.backgroundColor = window.pane.backgroundColor
+        this._hexInput.style.color = window.pane.color
+        this._hexInput.style.border = `1px solid ${window.pane.borderColor}`
+        this._hexInput.style.padding = '2px'
+        hexInputDiv.appendChild(this._hexInput)
+        
+        const applyCustomHex = () => {
+            const hexValue = this._hexInput.value.trim()
+            if (this.isValidHex(hexValue)) {
+                const rgb = this.hexToRgb(hexValue)
+                if (rgb) {
+                    this.rgba = [rgb.r, rgb.g, rgb.b, this.opacity]
+                    this.updateColor(true)
+                }
+            } else {
+                this._hexInput.style.borderColor = 'red'
+                setTimeout(() => { this._hexInput.style.borderColor = window.pane.borderColor }, 1000)
+            }
+        }
+        this._hexInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                applyCustomHex()
+            }
+        })
+        this._hexInput.addEventListener('blur', applyCustomHex)
+        this._div.appendChild(hexInputDiv)
+
+        let separator2 = document.createElement('div')
+        separator2.style.backgroundColor = window.pane.borderColor
+        separator2.style.height = '1px'
+        separator2.style.width = '130px'
+        separator2.style.margin = '5px 0'
+        this._div.appendChild(separator2)
+
         let opacity = document.createElement('div')
         opacity.style.margin = '10px'
 
@@ -57,11 +108,16 @@ export class ColorPicker {
 
         this._opacitySlider = document.createElement('input')
         this._opacitySlider.type = 'range'
+        this._opacitySlider.min = '0'
+        this._opacitySlider.max = '100'
         this._opacitySlider.value = (this.opacity*100).toString();
         this._opacityLabel.innerText = this._opacitySlider.value+'%'
         this._opacitySlider.oninput = () => {
             this._opacityLabel.innerText = this._opacitySlider.value+'%'
             this.opacity = parseInt(this._opacitySlider.value)/100
+            if(this.rgba && this.rgba.length >=3) {
+                this.rgba[3] = this.opacity;
+            }
             this.updateColor()
         }
 
@@ -74,6 +130,21 @@ export class ColorPicker {
         this._div.appendChild(opacity)
         window.containerDiv.appendChild(this._div)
 
+    }
+
+    private isValidHex(hex: string): boolean {
+        return /^#([0-9A-F]{3}){1,2}$/i.test(hex);
+    }
+
+    private hexToRgb(hex: string): { r: number, g: number, b: number } | null {
+        const shorthandRegex = /^#?([a-f\d])([a-f\d])([a-f\d])$/i;
+        hex = hex.replace(shorthandRegex, (_m, r, g, b) => r + r + g + g + b + b);
+        const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
+        return result ? {
+            r: parseInt(result[1], 16),
+            g: parseInt(result[2], 16),
+            b: parseInt(result[3], 16)
+        } : null;
     }
 
     private _updateOpacitySlider() {
@@ -95,8 +166,10 @@ export class ColorPicker {
 
         const rgba = ColorPicker.extractRGBA(color)
         box.addEventListener('click', () => {
-            this.rgba = rgba;
-            this.updateColor();
+            if (rgba && rgba.length >= 3) {
+                this.rgba = [rgba[0], rgba[1], rgba[2], this.opacity];
+                this.updateColor();
+            }
         })
         return box
     }
@@ -107,25 +180,49 @@ export class ColorPicker {
         document.body.appendChild(dummyElem);
         const computedColor = getComputedStyle(dummyElem).color;
         document.body.removeChild(dummyElem);
-        const rgb = computedColor.match(/\d+/g)?.map(Number);
-        if (!rgb) return [];
-        let isRgba = computedColor.includes('rgba');
-        let opacity = isRgba ? parseFloat(computedColor.split(',')[3]) : 1
-        return [rgb[0], rgb[1], rgb[2], opacity]
+        const rgbMatch = computedColor.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d\.]+))?\)/);
+        if (rgbMatch) {
+            return [
+                parseInt(rgbMatch[1]),
+                parseInt(rgbMatch[2]),
+                parseInt(rgbMatch[3]),
+                rgbMatch[4] !== undefined ? parseFloat(rgbMatch[4]) : 1
+            ];
+        }
+        return undefined;
     }
 
-    updateColor() {
-        if (!Drawing.lastHoveredObject || !this.rgba) return;
-        const oColor = `rgba(${this.rgba[0]}, ${this.rgba[1]}, ${this.rgba[2]}, ${this.opacity})`
-        Drawing.lastHoveredObject.applyOptions({[this.colorOption]: oColor})
-        this.saveDrawings()
+    updateColor(fromHexInput: boolean = false) {
+        if (!Drawing.lastHoveredObject || !this.rgba || this.rgba.length < 4) return;
+
+        const colorToApply = `rgba(${this.rgba[0]}, ${this.rgba[1]}, ${this.rgba[2]}, ${this.rgba[3]})`;
+        Drawing.lastHoveredObject.applyOptions({ [this.colorOption]: colorToApply });
+        this.saveDrawings();
+
+        if (!fromHexInput) {
+            const r = this.rgba[0].toString(16).padStart(2, '0');
+            const g = this.rgba[1].toString(16).padStart(2, '0');
+            const b = this.rgba[2].toString(16).padStart(2, '0');
+            this._hexInput.value = `#${r}${g}${b}`.toUpperCase();
+        }
     }
     openMenu(rect: DOMRect) {
         if (!Drawing.lastHoveredObject) return;
-        this.rgba = ColorPicker.extractRGBA(
-            Drawing.lastHoveredObject._options[this.colorOption] as string
-        )
-        this.opacity = this.rgba[3];
+        const currentDrawingColor = Drawing.lastHoveredObject._options[this.colorOption] as string;
+        const extractedRgba = ColorPicker.extractRGBA(currentDrawingColor);
+
+        if (extractedRgba && extractedRgba.length === 4) {
+            this.rgba = [...extractedRgba];
+            this.opacity = extractedRgba[3];
+            const r = extractedRgba[0].toString(16).padStart(2, '0');
+            const g = extractedRgba[1].toString(16).padStart(2, '0');
+            const b = extractedRgba[2].toString(16).padStart(2, '0');
+            this._hexInput.value = `#${r}${g}${b}`.toUpperCase();
+        } else {
+            this.rgba = [128, 128, 128, 1];
+            this.opacity = 1;
+            this._hexInput.value = '#808080';
+        }
         this._updateOpacitySlider();
         this._div.style.top = (rect.top-30)+'px'
         this._div.style.left = rect.right+'px'
