@@ -34,7 +34,10 @@ class ToolBox:
 
     def _handle_calculate_trendline_custom_stats(self, data_str: str):
         try:
-            parts = data_str.split('_~_')
+            # data_str is expected to be "priceRange---barCount"
+            parts = data_str.split('---') # Use a different delimiter here
+            if len(parts) != 2:
+                raise ValueError(f"Expected 2 parts in data_str, got {len(parts)}. data_str: {data_str}")
             price_range = float(parts[0])
             bar_count = int(parts[1])
 

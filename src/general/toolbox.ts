@@ -199,7 +199,7 @@ export class ToolBox {
 
     public requestTrendlineCustomStats(priceRange: number, barCount: number): void {
         if (window.callbackFunction) {
-            const dataString = `${priceRange}_~_${barCount}`;
+            const dataString = `${priceRange}---${barCount}`;
             window.callbackFunction(`calculate_trendline_custom_stats_${this._handlerID}_~_${dataString}`);
         } else {
             console.warn("window.callbackFunction is not defined. Cannot request custom trendline stats.");
