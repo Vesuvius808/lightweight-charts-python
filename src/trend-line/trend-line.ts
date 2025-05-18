@@ -1,5 +1,10 @@
 import {
     MouseEventParams,
+    Time,
+    UTCTimestamp,
+    BusinessDay,
+    IChartApi,
+    ISeriesApi
 } from 'lightweight-charts';
 
 
@@ -8,21 +13,13 @@ import { Point } from '../drawing/data-source';
 import { InteractionState } from '../drawing/drawing';
 import { DrawingOptions } from '../drawing/options';
 import { TwoPointDrawing } from '../drawing/two-point-drawing';
+import { TrendLineInfoBox } from './trend-line-infobox';
+import { Drawing } from '../drawing/drawing';
 
-// Helper function to format time difference (in seconds)
-function formatTimeDifference(diffSeconds: number): string {
-    if (diffSeconds < 60) return `${Math.round(diffSeconds)}s`;
-    const diffMinutes = diffSeconds / 60;
-    if (diffMinutes < 60) return `${Math.round(diffMinutes)}m`;
-    const diffHours = diffMinutes / 60;
-    if (diffHours < 24) return `${Math.round(diffHours)}h`;
-    const diffDays = diffHours / 24;
-    return `${diffDays.toFixed(1)}d`;
-}
 
 export class TrendLine extends TwoPointDrawing {
     _type = "TrendLine"
-    private static _statsTooltip: HTMLDivElement | null = null;
+    private static _infoBox: TrendLineInfoBox | null = null;
 
     constructor(
         p1: Point,
@@ -31,94 +28,41 @@ export class TrendLine extends TwoPointDrawing {
     ) {
         super(p1, p2, options)
         this._paneViews = [new TrendLinePaneView(this)];
-        this._initStatsTooltip();
-        console.log('[TrendLine] Constructor: _initStatsTooltip called.'); // DEBUG
     }
 
-    private _initStatsTooltip(): void {
-        if (TrendLine._statsTooltip && document.body.contains(TrendLine._statsTooltip)) return; // Check if already initialized and in DOM
+    private static _ensureInfoBox(chartApi: IChartApi): TrendLineInfoBox {
+        if (!TrendLine._infoBox) {
+            const chartElement = chartApi.chartElement();
+            const container = chartElement.parentElement || document.body;
+            TrendLine._infoBox = new TrendLineInfoBox(container);
+        }
+        return TrendLine._infoBox;
+    }
 
-        TrendLine._statsTooltip = document.createElement('div');
-        TrendLine._statsTooltip.style.position = 'absolute';
-        TrendLine._statsTooltip.style.display = 'none';
-        TrendLine._statsTooltip.style.backgroundColor = 'rgba(30, 30, 30, 0.85)';
-        TrendLine._statsTooltip.style.color = 'white';
-        TrendLine._statsTooltip.style.padding = '5px 8px';
-        TrendLine._statsTooltip.style.fontSize = '12px';
-        TrendLine._statsTooltip.style.border = '1px solid #555';
-        TrendLine._statsTooltip.style.borderRadius = '4px';
-        TrendLine._statsTooltip.style.pointerEvents = 'none';
-        TrendLine._statsTooltip.style.zIndex = '1001';
+    private _formatDuration(ms: number): string {
+        if (ms < 0) ms = 0;
+        let seconds = Math.floor(ms / 1000);
+        let minutes = Math.floor(seconds / 60);
+        let hours = Math.floor(minutes / 60);
+        const days = Math.floor(hours / 24);
+
+        seconds %= 60;
+        minutes %= 60;
+        hours %= 24;
+
+        let parts: string[] = [];
+        if (days > 0) parts.push(`${days}d`);
+        if (hours > 0) parts.push(`${hours}h`);
+        if (minutes > 0) parts.push(`${minutes}m`);
+        if (parts.length === 0 && seconds >= 0) parts.push(`${seconds}s`);
         
-        const chartContainer = this.chart.chartElement();
-        chartContainer.appendChild(TrendLine._statsTooltip);
-        console.log('[TrendLine] _initStatsTooltip: Tooltip element created and appended.', TrendLine._statsTooltip); // DEBUG
-    }
-
-    private _updateAndShowTooltip(): void {
-        console.log('[TrendLine] _updateAndShowTooltip: Called.'); // DEBUG
-        if (!TrendLine._statsTooltip || !this.p1 || !this.p2 || !this._latestHoverPoint) {
-            console.warn('[TrendLine] _updateAndShowTooltip: Bailing early. Tooltip or points missing.', 
-                TrendLine._statsTooltip, this.p1, this.p2, this._latestHoverPoint); // DEBUG
-            return;
-        }
-
-        const p1 = this.p1;
-        const p2 = this.p2;
-
-        const priceDiff = Math.abs(p2.price - p1.price);
-        const seriesMinMove = this.series.options().priceFormat.minMove;
-        let pricePrecision = 0;
-        if (seriesMinMove < 1) {
-            pricePrecision = Math.ceil(Math.log10(1 / seriesMinMove));
-        }
-
-        let timeDiffStr = 'N/A';
-        if (typeof p1.time === 'number' && typeof p2.time === 'number') {
-            const timeDiffSeconds = Math.abs(p2.time - p1.time);
-            timeDiffStr = formatTimeDifference(timeDiffSeconds);
-        } else {
-            console.warn("[TrendLine] Time points are not numbers. p1.time:", p1.time, "p2.time:", p2.time); // DEBUG
-        }
-        
-        TrendLine._statsTooltip.innerHTML = `
-            Price Range: ${priceDiff.toFixed(pricePrecision)}<br>
-            Time Range: ${timeDiffStr}
-        `;
-        console.log('[TrendLine] _updateAndShowTooltip: Content set:', TrendLine._statsTooltip.innerHTML); // DEBUG
-
-        // Positioning: _latestHoverPoint is canvas-relative {x, y}
-        // Tooltip is child of chart.chartElement(). Assume canvas is at (0,0) in chartContainer for this relative positioning.
-        const tooltipX = this._latestHoverPoint.x + 15; // 15px offset from cursor
-        const tooltipY = this._latestHoverPoint.y + 15;
-
-        TrendLine._statsTooltip.style.left = `${tooltipX}px`;
-        TrendLine._statsTooltip.style.top = `${tooltipY}px`;
-        TrendLine._statsTooltip.style.display = 'block';
-        console.log('[TrendLine] _updateAndShowTooltip: Tooltip style set - left:', TrendLine._statsTooltip.style.left, 
-                      'top:', TrendLine._statsTooltip.style.top, 'display:', TrendLine._statsTooltip.style.display, 
-                      'Element:', TrendLine._statsTooltip); // DEBUG
-    }
-
-    private _hideTooltip(): void {
-        console.log('[TrendLine] _hideTooltip: Called.'); // DEBUG
-        if (TrendLine._statsTooltip) {
-            TrendLine._statsTooltip.style.display = 'none';
-            console.log('[TrendLine] _hideTooltip: Tooltip display set to none.'); // DEBUG
-        }
+        return parts.join(', ') || '0s';
     }
 
     _moveToState(state: InteractionState) {
-        const previousState = this._state;
-        this._state = state; 
-        console.log(`[TrendLine] _moveToState: Transitioning from ${InteractionState[previousState]} to ${InteractionState[state]}`); // DEBUG
-
         switch(state) {
+
             case InteractionState.NONE:
-                if (previousState === InteractionState.HOVERING) {
-                    console.log('[TrendLine] _moveToState: Was HOVERING, now NONE. Hiding tooltip.'); // DEBUG
-                    this._hideTooltip();
-                }
                 document.body.style.cursor = "default";
                 this._hovered = false;
                 this.requestUpdate();
@@ -126,34 +70,23 @@ export class TrendLine extends TwoPointDrawing {
                 break;
 
             case InteractionState.HOVERING:
-                console.log('[TrendLine] _moveToState: Now HOVERING. Updating and showing tooltip.'); // DEBUG
-                this._updateAndShowTooltip();
                 document.body.style.cursor = "pointer";
                 this._hovered = true;
                 this.requestUpdate();
                 this._subscribe("mousedown", this._handleMouseDownInteraction);
-                this._unsubscribe("mouseup", this._handleMouseUpInteraction);
+                this._unsubscribe("mouseup", this._handleMouseDownInteraction);
                 this.chart.applyOptions({handleScroll: true});
                 break;
 
             case InteractionState.DRAGGINGP1:
             case InteractionState.DRAGGINGP2:
             case InteractionState.DRAGGING:
-                if (previousState === InteractionState.HOVERING) {
-                     console.log('[TrendLine] _moveToState: Was HOVERING, now DRAGGING*. Hiding tooltip.'); // DEBUG
-                    this._hideTooltip(); 
-                }
                 document.body.style.cursor = "grabbing";
                 this._subscribe("mouseup", this._handleMouseUpInteraction);
                 this.chart.applyOptions({handleScroll: false});
                 break;
-            default:
-                if (previousState === InteractionState.HOVERING) {
-                    console.log(`[TrendLine] _moveToState: Was HOVERING, now ${InteractionState[state]}. Hiding tooltip.`); // DEBUG
-                    this._hideTooltip();
-                }
-                break;
         }
+        this._state = state;
     }
 
 
@@ -209,5 +142,75 @@ export class TrendLine extends TwoPointDrawing {
         ) / Math.sqrt((y2 - y1) ** 2 + (x2 - x1) ** 2);
 
         return distance <= tolerance
+    }
+
+    _handleHoverInteraction(param: MouseEventParams) {
+        super._handleHoverInteraction(param);
+
+        if (!this.chart) {
+            return;
+        }
+        const infoBox = TrendLine._ensureInfoBox(this.chart);
+
+        if (Drawing.hoveredObject === this) {
+            const p1 = this.p1;
+            const p2 = this.p2;
+            if (!p1 || !p2) {
+                infoBox.hide();
+                return;
+            }
+
+            const priceFormatter = this.series.priceFormatter();
+            const priceRange = Math.abs(p2.price - p1.price);
+            
+            let timeRangeStr = 'N/A';
+            let numBars = 'N/A';
+
+            if (typeof p1.time === 'number' && typeof p2.time === 'number') {
+                const timeDiffMs = Math.abs(p2.time - p1.time) * 1000;
+                timeRangeStr = this._formatDuration(timeDiffMs);
+            }
+            if (p1.logical !== null && p2.logical !== null && p1.logical !== undefined && p2.logical !== undefined) {
+                numBars = Math.abs(p2.logical - p1.logical).toString();
+            }
+            
+            const p1TimeStr = typeof p1.time === 'number' ? new Date(p1.time * 1000).toLocaleString() : 'N/A';
+            const p2TimeStr = typeof p2.time === 'number' ? new Date(p2.time * 1000).toLocaleString() : 'N/A';
+
+            const content = `
+                <div style="padding: 5px;">
+                    <strong>Trend Line Stats</strong><br>
+                    <hr style="border-color: rgb(80,80,80); margin-top: 3px; margin-bottom: 5px;">
+                    Start Time: ${p1TimeStr}<br>
+                    End Time: ${p2TimeStr}<br>
+                    Start Price: ${priceFormatter.format(p1.price)}<br>
+                    End Price: ${priceFormatter.format(p2.price)}<br>
+                    <hr style="border-color: rgb(80,80,80); margin-top: 5px; margin-bottom: 3px;">
+                    Price Range: ${priceFormatter.format(priceRange)}<br>
+                    Time Range: ${timeRangeStr}<br>
+                    Bars: ${numBars}
+                </div>
+            `;
+            
+            infoBox.setContent(content);
+            
+            let posX = 0;
+            let posY = 0;
+            if (param.sourceEvent) {
+                posX = param.sourceEvent.clientX;
+                posY = param.sourceEvent.clientY;
+            } else if (param.point) {
+                const chartElementRect = this.chart.chartElement().getBoundingClientRect();
+                posX = chartElementRect.left + param.point.x;
+                posY = chartElementRect.top + param.point.y;
+            }
+            infoBox.setPosition(posX, posY);
+            infoBox.show();
+
+        } else {
+            if (Drawing.lastHoveredObject === this && infoBox.isVisible()) {
+                infoBox.hide();
+            }
+        }
     }
 }
