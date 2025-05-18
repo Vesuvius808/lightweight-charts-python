@@ -22,8 +22,11 @@ class ToolBox:
             label (str): The label to display for the calculated stat.
             calculator_func (callable): A function that accepts 
                                       (start_time, start_price, start_logical, 
-                                       end_time, end_price, end_logical) 
+                                       end_time, end_price, end_logical,
+                                       price_range, bar_count) 
                                       and returns the calculated value (e.g., a string or number).
+                                      price_range is the absolute difference between start and end price.
+                                      bar_count is the number of bars spanned (abs(end_logical - start_logical)), or -1 if not applicable.
         """
         if not isinstance(label, str):
             raise ValueError("Label must be a string.")
@@ -37,17 +40,25 @@ class ToolBox:
 
     def _handle_request_trendline_custom_stats(self, points_json_str: str):
         try:
-            points = json.loads(points_json_str)
-            if not (isinstance(points, list) and len(points) == 6):
-                # print(f"Invalid points data received: {points_json_str}") # Optional: for debugging
+            points_and_stats = json.loads(points_json_str)
+            if not (isinstance(points_and_stats, list) and len(points_and_stats) == 8):
+                # print(f"Invalid points_and_stats data received: {points_json_str}") # Optional: for debugging
                 return
 
-            p1_time, p1_price, p1_logical, p2_time, p2_price, p2_logical = points
+            p1_time, p1_price, p1_logical, \
+            p2_time, p2_price, p2_logical, \
+            price_range, bar_count = points_and_stats
             
+            # bar_count might be -1 if not applicable, convert to None or handle as is in user func
+            if bar_count == -1:
+                bar_count = None 
+
             results_to_send = []
             for calculator in self._custom_trendline_stats_calculators:
                 try:
-                    value = calculator['func'](p1_time, p1_price, p1_logical, p2_time, p2_price, p2_logical)
+                    value = calculator['func'](p1_time, p1_price, p1_logical, 
+                                               p2_time, p2_price, p2_logical, 
+                                               price_range, bar_count)
                     results_to_send.append({'label': calculator['label'], 'value': str(value)})
                 except Exception as e:
                     # print(f"Error executing custom calculator '{calculator['label']}': {e}") # Optional: for debugging

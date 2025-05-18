@@ -161,10 +161,10 @@ export class TrendLine extends TwoPointDrawing {
             const priceFormatter = this.series.priceFormatter();
             const priceRange = Math.abs(p2.price - p1.price);
             
-            let numBars = 'N/A';
+            let numBars: number | string = 'N/A';
 
             if (p1.logical !== null && p2.logical !== null && p1.logical !== undefined && p2.logical !== undefined) {
-                numBars = Math.abs(p2.logical - p1.logical).toString();
+                numBars = Math.abs(p2.logical - p1.logical);
             }
             
             const baseHtmlContent = `
@@ -172,7 +172,7 @@ export class TrendLine extends TwoPointDrawing {
                     <strong>Trend Line</strong><br>
                     <hr style="border-color: rgb(80,80,80); margin-top: 3px; margin-bottom: 5px;">
                     Price Range: ${priceFormatter.format(priceRange)}<br>
-                    Bars: ${numBars}
+                    Bars: ${numBars.toString()}
                 </div>
             `;
             
@@ -192,7 +192,13 @@ export class TrendLine extends TwoPointDrawing {
             infoBox.show();
 
             if (this._handlerId) {
-                 window.callbackFunction(`request_trendline_custom_stats_${this._handlerId}_~_${JSON.stringify([p1.time, p1.price, p1.logical, p2.time, p2.price, p2.logical])}`);
+                 const payload = [
+                    p1.time, p1.price, p1.logical,
+                    p2.time, p2.price, p2.logical,
+                    priceRange, 
+                    (typeof numBars === 'number' ? numBars : -1)
+                 ];
+                 window.callbackFunction(`request_trendline_custom_stats_${this._handlerId}_~_${JSON.stringify(payload)}`);
             } else {
                 console.warn("TrendLine: _handlerId not available for requesting custom stats.");
             }
