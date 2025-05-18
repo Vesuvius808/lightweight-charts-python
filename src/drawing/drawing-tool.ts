@@ -13,6 +13,7 @@ export class DrawingTool {
     private _chart: IChartApi;
     private _series: ISeriesApi<SeriesType>;
     private _finishDrawingCallback: Function | null = null;
+    private _handlerId: string;
 
     private _drawings: Drawing[] = [];
     private _activeDrawing: Drawing | null = null;
@@ -20,10 +21,11 @@ export class DrawingTool {
     private _isDrawing: boolean = false;
     private _drawingType: (new (...args: any[]) => Drawing) | null = null;
 
-    constructor(chart: IChartApi, series: ISeriesApi<SeriesType>, finishDrawingCallback: Function | null = null) {
+    constructor(chart: IChartApi, series: ISeriesApi<SeriesType>, finishDrawingCallback: Function | null = null, handlerId: string) {
         this._chart = chart;
         this._series = series;
         this._finishDrawingCallback = finishDrawingCallback;
+        this._handlerId = handlerId;
 
         this._chart.subscribeClick(this._clickHandler);
         this._chart.subscribeCrosshairMove(this._moveHandler);
@@ -101,7 +103,12 @@ export class DrawingTool {
             if (this._activeDrawing == null) {
                 if (this._drawingType == null) return;
 
-                this._activeDrawing = new this._drawingType(point, point);
+                if (this._drawingType === HorizontalLine || this._drawingType.name === 'VerticalLine' ) {
+                    this._activeDrawing = new this._drawingType(this._handlerId, point, {});
+                } else {
+                    this._activeDrawing = new this._drawingType(this._handlerId, point, point, {});
+                }
+                
                 this._series.attachPrimitive(this._activeDrawing);
                 if (this._drawingType == HorizontalLine) this._onClick(param);
             }

@@ -1,6 +1,7 @@
 export class TrendLineInfoBox {
     private _box: HTMLDivElement;
     private _isVisible: boolean = false;
+    private _baseContent: string = ''; // To store the initial content before custom stats
 
     constructor(container: HTMLElement) {
         this._box = document.createElement('div');
@@ -20,7 +21,33 @@ export class TrendLineInfoBox {
     }
 
     public setContent(htmlContent: string): void {
+        this._baseContent = htmlContent; // Save the base content
         this._box.innerHTML = htmlContent;
+    }
+
+    public appendContent(htmlToAppend: string, className?: string): void {
+        if (!this._isVisible) return; // Don't append if not visible
+        if (className) {
+            const span = document.createElement('span');
+            span.classList.add(className);
+            span.innerHTML = htmlToAppend; // htmlToAppend is expected to be simple text here or safe HTML
+            this._box.appendChild(span);
+        } else {
+            this._box.innerHTML += htmlToAppend; // For direct HTML string appends
+        }
+    }
+
+    public clearCustomContent(): void {
+        this._box.querySelectorAll('.custom-stat-item').forEach(el => el.remove());
+        // Or, more simply, if custom stats are always appended after base content:
+        // this._box.innerHTML = this._baseContent;
+    }
+    
+    // Using the simpler reset for now, assuming custom stats are always last.
+    public resetToBaseContent(): void {
+        if (this._baseContent) {
+            this._box.innerHTML = this._baseContent;
+        }
     }
 
     public setPosition(x: number, y: number): void {

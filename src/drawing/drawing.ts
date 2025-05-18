@@ -24,6 +24,7 @@ export abstract class Drawing extends PluginBase {
     _paneViews: DrawingPaneView[] = [];
     _options: DrawingOptions;
     protected _originalOptions: DrawingOptions;
+    protected _handlerId: string;
 
     abstract _type: string;
     protected _points: (Point|null)[] = [];
@@ -42,9 +43,11 @@ export abstract class Drawing extends PluginBase {
     protected _listeners: any[] = [];
 
     constructor(
+        handlerId: string,
         options?: Partial<DrawingOptions>
     ) {
         super()
+        this._handlerId = handlerId;
         this._options = {
             ...defaultOptions,
             ...options,

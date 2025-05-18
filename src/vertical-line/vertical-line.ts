@@ -21,8 +21,8 @@ export class VerticalLine extends Drawing {
 
     protected _startDragPoint: Point | null = null;
 
-    constructor(point: Point, options: DeepPartial<DrawingOptions>, callbackName=null) {
-        super(options)
+    constructor(handlerId: string, point: Point, options: DeepPartial<DrawingOptions>, callbackName=null) {
+        super(handlerId, options);
         this._point = point;
         this._paneViews = [new VerticalLinePaneView(this)];
         this._callbackName = callbackName;

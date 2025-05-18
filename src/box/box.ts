@@ -25,13 +25,15 @@ export class Box extends TwoPointDrawing {
     _type = "Box";
 
     constructor(
+        handlerId: string,
         p1: Point,
         p2: Point,
         options?: Partial<BoxOptions>
     ) {
-        super(p1, p2, options);
+        super(handlerId, p1, p2, options);
         this._options = {
             ...defaultBoxOptions,
+            ...this._options,
             ...options,
         }
         this._paneViews = [new BoxPaneView(this)];

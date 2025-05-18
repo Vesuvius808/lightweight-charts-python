@@ -38,7 +38,7 @@ export class ToolBox {
     constructor(handlerID: string, chart: IChartApi, series: ISeriesApi<SeriesType>, commandFunctions: Function[]) {
         this._handlerID = handlerID;
         this._commandFunctions = commandFunctions;
-        this._drawingTool = new DrawingTool(chart, series, () => this.removeActiveAndSave());
+        this._drawingTool = new DrawingTool(chart, series, () => this.removeActiveAndSave(), this._handlerID);
         this.div = this._makeToolBox()
         new ContextMenu(this.saveDrawings, this._drawingTool);
 
@@ -177,23 +177,34 @@ export class ToolBox {
 
     loadDrawings(drawings: any[]) { // TODO any
         drawings.forEach((d) => {
+            const options = d.options || {};
             switch (d.type) {
                 case "Box":
-                    this._drawingTool.addNewDrawing(new Box(d.points[0], d.points[1], d.options));
+                    this._drawingTool.addNewDrawing(new Box(this._handlerID, d.points[0], d.points[1], options));
                     break;
                 case "TrendLine":
-                    this._drawingTool.addNewDrawing(new TrendLine(d.points[0], d.points[1], d.options));
+                    this._drawingTool.addNewDrawing(new TrendLine(this._handlerID, d.points[0], d.points[1], options));
                     break;
                 case "HorizontalLine":
-                    this._drawingTool.addNewDrawing(new HorizontalLine(d.points[0], d.options));
+                    this._drawingTool.addNewDrawing(new HorizontalLine(this._handlerID, d.points[0], options));
                     break;
                 case "RayLine":
-                    this._drawingTool.addNewDrawing(new RayLine(d.points[0], d.options));
+                    this._drawingTool.addNewDrawing(new RayLine(this._handlerID, d.points[0], options));
                     break;
                 case "VerticalLine":
-                    this._drawingTool.addNewDrawing(new VerticalLine(d.points[0], d.options));
+                    this._drawingTool.addNewDrawing(new VerticalLine(this._handlerID, d.points[0], options));
                     break;
             }
         })
+    }
+
+    public displayTrendlineCustomStats(stats: Array<{label: string, value: string}>): void {
+        const infoBox = TrendLine.getInfoBox();
+        if (infoBox && infoBox.isVisible()) {
+            infoBox.resetToBaseContent();
+            stats.forEach(stat => {
+                infoBox.appendContent(`<br><span class="custom-stat-item">${stat.label}: ${stat.value}</span>`);
+            });
+        }
     }
 }

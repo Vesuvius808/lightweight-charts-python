@@ -7,8 +7,60 @@ class ToolBox:
         self.id = chart.id
         self._save_under = None
         self.drawings = {}
+        self._custom_trendline_stats_calculators = []
+
         chart.win.handlers[f'save_drawings{self.id}'] = self._save_drawings
+        chart.win.handlers[f'request_trendline_custom_stats_{self.id}'] = self._handle_request_trendline_custom_stats
+        
         self.run_script(f'{self.id}.createToolBox()')
+
+    def add_trendline_stats_calculator(self, label: str, calculator_func: callable):
+        """
+        Registers a custom function to calculate and display stats for a trendline on hover.
+
+        Args:
+            label (str): The label to display for the calculated stat.
+            calculator_func (callable): A function that accepts 
+                                      (start_time, start_price, start_logical, 
+                                       end_time, end_price, end_logical) 
+                                      and returns the calculated value (e.g., a string or number).
+        """
+        if not isinstance(label, str):
+            raise ValueError("Label must be a string.")
+        if not callable(calculator_func):
+            raise ValueError("calculator_func must be a callable function.")
+        
+        self._custom_trendline_stats_calculators.append({
+            'label': label,
+            'func': calculator_func
+        })
+
+    def _handle_request_trendline_custom_stats(self, points_json_str: str):
+        try:
+            points = json.loads(points_json_str)
+            if not (isinstance(points, list) and len(points) == 6):
+                # print(f"Invalid points data received: {points_json_str}") # Optional: for debugging
+                return
+
+            p1_time, p1_price, p1_logical, p2_time, p2_price, p2_logical = points
+            
+            results_to_send = []
+            for calculator in self._custom_trendline_stats_calculators:
+                try:
+                    value = calculator['func'](p1_time, p1_price, p1_logical, p2_time, p2_price, p2_logical)
+                    results_to_send.append({'label': calculator['label'], 'value': str(value)})
+                except Exception as e:
+                    # print(f"Error executing custom calculator '{calculator['label']}': {e}") # Optional: for debugging
+                    results_to_send.append({'label': calculator['label'], 'value': 'Error!'})
+            
+            if results_to_send:
+                # Call a JS function on the specific chart's ToolBox instance
+                js_command = f"if (window['{self.id}'] && window['{self.id}'].toolBox) {{ window['{self.id}'].toolBox.displayTrendlineCustomStats({json.dumps(results_to_send)}); }}"
+                self.run_script(js_command)
+
+        except Exception as e:
+            # print(f"Error in _handle_request_trendline_custom_stats: {e}") # Optional: for debugging
+            pass # Avoid crashing the handler
 
     def save_drawings_under(self, widget: 'Widget'):
         """
