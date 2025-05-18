@@ -31,10 +31,9 @@ def get_sample_data():
 def price_per_bar(price_range, bar_count):
     if bar_count == 0:
         return "N/A (0 bars)"
-    return f"{price_range / bar_count:.2f} $/bar"
+    return f"{price_range / bar_count:.2f}"
 
-def bar_message(price_range, bar_count):
-    return f"{bar_count} bars span {price_range:.2f}"
+
 
 if __name__ == '__main__':
     chart = Chart(toolbox=True, inner_width=1.0, inner_height=1.0) # Use full window
@@ -42,12 +41,7 @@ if __name__ == '__main__':
 
     # Add custom trendline calculations
     chart.toolbox.add_trendline_calculation("Price/Bar", price_per_bar)
-    chart.toolbox.add_trendline_calculation("Summary", bar_message)
     
-    # Example: Add a calculation that might fail to test error handling
-    def faulty_calculation(price_range, bar_count):
-        return price_range / (bar_count - bar_count) # Division by zero
-    chart.toolbox.add_trendline_calculation("Faulty Calc", faulty_calculation)
 
     sample_df = get_sample_data()
     chart.set(sample_df)

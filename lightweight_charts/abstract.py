@@ -535,7 +535,7 @@ class Candlestick(SeriesCommon):
         self._volume_up_color = 'rgba(83,141,131,0.8)'
         self._volume_down_color = 'rgba(200,127,130,0.8)'
 
-        self.candle_data = pd.DataFrame()
+        self.main_data = pd.DataFrame()
 
         # self.run_script(f'{self.id}.makeCandlestickSeries()')
 
@@ -548,10 +548,10 @@ class Candlestick(SeriesCommon):
         if df is None or df.empty:
             self.run_script(f'{self.id}.series.setData([])')
             self.run_script(f'{self.id}.volumeSeries.setData([])')
-            self.candle_data = pd.DataFrame()
+            self.main_data = pd.DataFrame()
             return
         df = self._df_datetime_format(df)
-        self.candle_data = df.copy()
+        self.main_data = df.copy()
         self._last_bar = df.iloc[-1]
         self.run_script(f'{self.id}.series.setData({js_data(df)})')
 
@@ -585,8 +585,8 @@ class Candlestick(SeriesCommon):
         """
         series = self._series_datetime_format(series) if not _from_tick else series
         if series['time'] != self._last_bar['time']:
-            self.candle_data.loc[self.candle_data.index[-1]] = self._last_bar
-            self.candle_data = pd.concat([self.candle_data, series.to_frame().T], ignore_index=True)
+            self.main_data.loc[self.main_data.index[-1]] = self._last_bar
+            self.main_data = pd.concat([self.main_data, series.to_frame().T], ignore_index=True)
             self._chart.events.new_bar._emit(self)
 
         self._last_bar = series
@@ -665,6 +665,9 @@ class Candlestick(SeriesCommon):
         Candle styling for each of its parts.\n
         If only `up_color` and `down_color` are passed, they will color all parts of the candle.
         """
+        if hasattr(self, '_series_type') and self._series_type != 'candlestick':
+            print(f"Warning: candle_style called on a chart of type {getattr(self, '_series_type', 'unknown')}")
+            return
         border_up_color = border_up_color if border_up_color else up_color
         border_down_color = border_down_color if border_down_color else down_color
         wick_up_color = wick_up_color if wick_up_color else up_color
@@ -692,8 +695,10 @@ class Candlestick(SeriesCommon):
 class AbstractChart(Candlestick, Pane):
     def __init__(self, window: Window, width: float = 1.0, height: float = 1.0,
                  scale_candles_only: bool = False, toolbox: bool = False,
-                 autosize: bool = True, position: FLOAT = 'left'):
+                 autosize: bool = True, position: FLOAT = 'left',
+                 series_type: str = 'candlestick'):
         Pane.__init__(self, window)
+        self._series_type = series_type
 
         self._lines = []
         self._scale_candles_only = scale_candles_only
@@ -705,7 +710,7 @@ class AbstractChart(Candlestick, Pane):
         self.polygon: PolygonAPI = PolygonAPI(self)
 
         self.run_script(
-            f'{self.id} = new Lib.Handler("{self.id}", {width}, {height}, "{position}", {jbool(autosize)})')
+            f'{self.id} = new Lib.Handler("{self.id}", {width}, {height}, "{position}", {jbool(autosize)}, "{self._series_type}")')
 
         Candlestick.__init__(self, self)
 
@@ -959,3 +964,20 @@ class AbstractChart(Candlestick, Pane):
         args = locals()
         del args['self']
         return self.win.create_subchart(*args.values())
+
+    def bar_style(self, up_color: str = '#26a69a', down_color: str = '#ef5350',
+                  open_visible: bool = True, thin_bars: bool = True):
+        """
+        Styles the bar series. Only applicable if series_type is 'bar'.
+        """
+        if self._series_type != 'bar':
+            print(f"Warning: bar_style called on a chart of type {self._series_type}")
+            return
+        
+        options = {
+            "upColor": up_color,
+            "downColor": down_color,
+            "openVisible": jbool(open_visible),
+            "thinBars": jbool(thin_bars)
+        }
+        self.run_script(f"{self.id}.series.applyOptions({js_json(options)})")

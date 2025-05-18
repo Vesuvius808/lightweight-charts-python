@@ -58,7 +58,8 @@ export class Handler {
         innerWidth: number,
         innerHeight: number,
         position: string,
-        autoSize: boolean
+        autoSize: boolean,
+        mainSeriesType: string = 'candlestick'
     ) {
         this.reSize = this.reSize.bind(this)
 
@@ -79,7 +80,12 @@ export class Handler {
         window.containerDiv.append(this.wrapper)
         
         this.chart = this._createChart();
-        this.series = this.createCandlestickSeries();
+
+        if (mainSeriesType === 'bar') {
+            this.series = this.createBarSeries();
+        } else {
+            this.series = this.createCandlestickSeries();
+        }
         this.volumeSeries = this.createVolumeSeries();
 
         this.legend = new Legend(this)
@@ -163,6 +169,21 @@ export class Handler {
             scaleMargins: {top: 0.2, bottom: 0.2},
         });
         return candleSeries;
+    }
+
+    public createBarSeries() {
+        const upColor = '#26a69a';
+        const downColor = '#ef5350';
+        const barSeries = this.chart.addBarSeries({
+            upColor: upColor,
+            downColor: downColor,
+            openVisible: true,
+            thinBars: true
+        });
+        barSeries.priceScale().applyOptions({
+            scaleMargins: {top: 0.2, bottom: 0.2},
+        });
+        return barSeries;
     }
 
     createVolumeSeries() {
