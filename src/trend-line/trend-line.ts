@@ -32,10 +32,11 @@ export class TrendLine extends TwoPointDrawing {
         super(p1, p2, options)
         this._paneViews = [new TrendLinePaneView(this)];
         this._initStatsTooltip();
+        console.log('[TrendLine] Constructor: _initStatsTooltip called.'); // DEBUG
     }
 
     private _initStatsTooltip(): void {
-        if (TrendLine._statsTooltip) return;
+        if (TrendLine._statsTooltip && document.body.contains(TrendLine._statsTooltip)) return; // Check if already initialized and in DOM
 
         TrendLine._statsTooltip = document.createElement('div');
         TrendLine._statsTooltip.style.position = 'absolute';
@@ -46,74 +47,76 @@ export class TrendLine extends TwoPointDrawing {
         TrendLine._statsTooltip.style.fontSize = '12px';
         TrendLine._statsTooltip.style.border = '1px solid #555';
         TrendLine._statsTooltip.style.borderRadius = '4px';
-        TrendLine._statsTooltip.style.pointerEvents = 'none'; // Important so it doesn't interfere with mouse events on chart
-        TrendLine._statsTooltip.style.zIndex = '1001'; // Ensure it's above chart elements but potentially below custom context menus
+        TrendLine._statsTooltip.style.pointerEvents = 'none';
+        TrendLine._statsTooltip.style.zIndex = '1001';
         
-        // Append to the chart's container element for better scoping
         const chartContainer = this.chart.chartElement();
         chartContainer.appendChild(TrendLine._statsTooltip);
+        console.log('[TrendLine] _initStatsTooltip: Tooltip element created and appended.', TrendLine._statsTooltip); // DEBUG
     }
 
     private _updateAndShowTooltip(): void {
-        if (!TrendLine._statsTooltip || !this.p1 || !this.p2 || !this._latestHoverPoint) return;
+        console.log('[TrendLine] _updateAndShowTooltip: Called.'); // DEBUG
+        if (!TrendLine._statsTooltip || !this.p1 || !this.p2 || !this._latestHoverPoint) {
+            console.warn('[TrendLine] _updateAndShowTooltip: Bailing early. Tooltip or points missing.', 
+                TrendLine._statsTooltip, this.p1, this.p2, this._latestHoverPoint); // DEBUG
+            return;
+        }
 
         const p1 = this.p1;
         const p2 = this.p2;
 
-        // Price difference
         const priceDiff = Math.abs(p2.price - p1.price);
-        const seriesMinMove = this.series.options().priceFormat.minMove; // Get minMove from series options
+        const seriesMinMove = this.series.options().priceFormat.minMove;
         let pricePrecision = 0;
         if (seriesMinMove < 1) {
             pricePrecision = Math.ceil(Math.log10(1 / seriesMinMove));
         }
 
-        // Time difference
-        // Assuming p1.time and p2.time are UTCTimestamps (numbers)
         let timeDiffStr = 'N/A';
         if (typeof p1.time === 'number' && typeof p2.time === 'number') {
             const timeDiffSeconds = Math.abs(p2.time - p1.time);
             timeDiffStr = formatTimeDifference(timeDiffSeconds);
         } else {
-            // Handle BusinessDay string dates if necessary (more complex)
-            // For now, we'll assume timestamps. If BusinessDay, we might need a date parsing library or more logic.
-            // Example: const date1 = new Date(p1.time as string); const date2 = new Date(p2.time as string);
-            // const diffTime = Math.abs(date2.getTime() - date1.getTime());
-            // const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-            // timeDiffStr = `${diffDays} day(s)`;
-            console.warn("TrendLine time points are not numbers, time difference calculation might be inaccurate or N/A.");
+            console.warn("[TrendLine] Time points are not numbers. p1.time:", p1.time, "p2.time:", p2.time); // DEBUG
         }
         
-
         TrendLine._statsTooltip.innerHTML = `
             Price Range: ${priceDiff.toFixed(pricePrecision)}<br>
             Time Range: ${timeDiffStr}
         `;
+        console.log('[TrendLine] _updateAndShowTooltip: Content set:', TrendLine._statsTooltip.innerHTML); // DEBUG
 
-        // Positioning near the mouse cursor
-        // _latestHoverPoint is from the Drawing class, gives clientX/Y relative to viewport
-        const chartContainerRect = this.chart.chartElement().getBoundingClientRect();
-        const tooltipX = (this._latestHoverPoint.x - chartContainerRect.left + 15); // 15px offset from cursor
-        const tooltipY = (this._latestHoverPoint.y - chartContainerRect.top + 15);
+        // Positioning: _latestHoverPoint is canvas-relative {x, y}
+        // Tooltip is child of chart.chartElement(). Assume canvas is at (0,0) in chartContainer for this relative positioning.
+        const tooltipX = this._latestHoverPoint.x + 15; // 15px offset from cursor
+        const tooltipY = this._latestHoverPoint.y + 15;
 
         TrendLine._statsTooltip.style.left = `${tooltipX}px`;
         TrendLine._statsTooltip.style.top = `${tooltipY}px`;
         TrendLine._statsTooltip.style.display = 'block';
+        console.log('[TrendLine] _updateAndShowTooltip: Tooltip style set - left:', TrendLine._statsTooltip.style.left, 
+                      'top:', TrendLine._statsTooltip.style.top, 'display:', TrendLine._statsTooltip.style.display, 
+                      'Element:', TrendLine._statsTooltip); // DEBUG
     }
 
     private _hideTooltip(): void {
+        console.log('[TrendLine] _hideTooltip: Called.'); // DEBUG
         if (TrendLine._statsTooltip) {
             TrendLine._statsTooltip.style.display = 'none';
+            console.log('[TrendLine] _hideTooltip: Tooltip display set to none.'); // DEBUG
         }
     }
 
     _moveToState(state: InteractionState) {
         const previousState = this._state;
-        this._state = state; // Set current state first
+        this._state = state; 
+        console.log(`[TrendLine] _moveToState: Transitioning from ${InteractionState[previousState]} to ${InteractionState[state]}`); // DEBUG
 
         switch(state) {
             case InteractionState.NONE:
-                if (previousState === InteractionState.HOVERING) { // Only hide if it was previously hovering
+                if (previousState === InteractionState.HOVERING) {
+                    console.log('[TrendLine] _moveToState: Was HOVERING, now NONE. Hiding tooltip.'); // DEBUG
                     this._hideTooltip();
                 }
                 document.body.style.cursor = "default";
@@ -123,26 +126,30 @@ export class TrendLine extends TwoPointDrawing {
                 break;
 
             case InteractionState.HOVERING:
+                console.log('[TrendLine] _moveToState: Now HOVERING. Updating and showing tooltip.'); // DEBUG
                 this._updateAndShowTooltip();
                 document.body.style.cursor = "pointer";
                 this._hovered = true;
                 this.requestUpdate();
                 this._subscribe("mousedown", this._handleMouseDownInteraction);
-                this._unsubscribe("mouseup", this._handleMouseUpInteraction); // Note: original had _handleMouseDownInteraction here, assuming typo
+                this._unsubscribe("mouseup", this._handleMouseUpInteraction);
                 this.chart.applyOptions({handleScroll: true});
                 break;
 
             case InteractionState.DRAGGINGP1:
             case InteractionState.DRAGGINGP2:
             case InteractionState.DRAGGING:
-                this._hideTooltip(); // Hide tooltip when dragging starts
+                if (previousState === InteractionState.HOVERING) {
+                     console.log('[TrendLine] _moveToState: Was HOVERING, now DRAGGING*. Hiding tooltip.'); // DEBUG
+                    this._hideTooltip(); 
+                }
                 document.body.style.cursor = "grabbing";
                 this._subscribe("mouseup", this._handleMouseUpInteraction);
                 this.chart.applyOptions({handleScroll: false});
                 break;
             default:
-                 // If moving to any other state from hovering, ensure tooltip is hidden.
                 if (previousState === InteractionState.HOVERING) {
+                    console.log(`[TrendLine] _moveToState: Was HOVERING, now ${InteractionState[state]}. Hiding tooltip.`); // DEBUG
                     this._hideTooltip();
                 }
                 break;
