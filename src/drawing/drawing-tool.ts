@@ -7,13 +7,14 @@ import {
 } from 'lightweight-charts';
 import { Drawing } from './drawing';
 import { HorizontalLine } from '../horizontal-line/horizontal-line';
+import { ToolBox } from '../general/toolbox';
 
 
 export class DrawingTool {
     private _chart: IChartApi;
     private _series: ISeriesApi<SeriesType>;
     private _finishDrawingCallback: Function | null = null;
-    private _handlerId: string;
+    public toolBox!: ToolBox;
 
     private _drawings: Drawing[] = [];
     private _activeDrawing: Drawing | null = null;
@@ -21,11 +22,11 @@ export class DrawingTool {
     private _isDrawing: boolean = false;
     private _drawingType: (new (...args: any[]) => Drawing) | null = null;
 
-    constructor(chart: IChartApi, series: ISeriesApi<SeriesType>, finishDrawingCallback: Function | null = null, handlerId: string) {
+    constructor(chart: IChartApi, series: ISeriesApi<SeriesType>, toolBox: ToolBox, finishDrawingCallback: Function | null = null) {
         this._chart = chart;
         this._series = series;
+        this.toolBox = toolBox;
         this._finishDrawingCallback = finishDrawingCallback;
-        this._handlerId = handlerId;
 
         this._chart.subscribeClick(this._clickHandler);
         this._chart.subscribeCrosshairMove(this._moveHandler);
@@ -53,6 +54,7 @@ export class DrawingTool {
     }
 
     addNewDrawing(drawing: Drawing) {
+        drawing.drawingTool = this;
         this._series.attachPrimitive(drawing);
         this._drawings.push(drawing);
     }
@@ -103,12 +105,8 @@ export class DrawingTool {
             if (this._activeDrawing == null) {
                 if (this._drawingType == null) return;
 
-                if (this._drawingType === HorizontalLine || this._drawingType.name === 'VerticalLine' ) {
-                    this._activeDrawing = new this._drawingType(this._handlerId, point, {});
-                } else {
-                    this._activeDrawing = new this._drawingType(this._handlerId, point, point, {});
-                }
-                
+                this._activeDrawing = new this._drawingType(point, point);
+                this._activeDrawing.drawingTool = this;
                 this._series.attachPrimitive(this._activeDrawing);
                 if (this._drawingType == HorizontalLine) this._onClick(param);
             }

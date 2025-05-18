@@ -10,16 +10,17 @@ export abstract class TwoPointDrawing extends Drawing {
     protected _hovered: boolean = false;
 
     constructor(
-        handlerId: string,
         p1: Point,
         p2: Point,
         options?: Partial<DrawingOptions>
     ) {
-        super(handlerId, options)
+        super()
         this.points.push(p1);
         this.points.push(p2);
-        // _options is set in base, but if TwoPointDrawing has its own defaults, merge here if needed
-        // For now, assuming base constructor handles _options sufficiently including merging input options.
+        this._options = {
+            ...defaultOptions,
+            ...options,
+        };
     }
 
     setFirstPoint(point: Point) {

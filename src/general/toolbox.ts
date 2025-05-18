@@ -38,7 +38,7 @@ export class ToolBox {
     constructor(handlerID: string, chart: IChartApi, series: ISeriesApi<SeriesType>, commandFunctions: Function[]) {
         this._handlerID = handlerID;
         this._commandFunctions = commandFunctions;
-        this._drawingTool = new DrawingTool(chart, series, () => this.removeActiveAndSave(), this._handlerID);
+        this._drawingTool = new DrawingTool(chart, series, this, () => this.removeActiveAndSave());
         this.div = this._makeToolBox()
         new ContextMenu(this.saveDrawings, this._drawingTool);
 
@@ -177,34 +177,58 @@ export class ToolBox {
 
     loadDrawings(drawings: any[]) { // TODO any
         drawings.forEach((d) => {
-            const options = d.options || {};
             switch (d.type) {
                 case "Box":
-                    this._drawingTool.addNewDrawing(new Box(this._handlerID, d.points[0], d.points[1], options));
+                    this._drawingTool.addNewDrawing(new Box(d.points[0], d.points[1], d.options));
                     break;
                 case "TrendLine":
-                    this._drawingTool.addNewDrawing(new TrendLine(this._handlerID, d.points[0], d.points[1], options));
+                    this._drawingTool.addNewDrawing(new TrendLine(d.points[0], d.points[1], d.options));
                     break;
                 case "HorizontalLine":
-                    this._drawingTool.addNewDrawing(new HorizontalLine(this._handlerID, d.points[0], options));
+                    this._drawingTool.addNewDrawing(new HorizontalLine(d.points[0], d.options));
                     break;
                 case "RayLine":
-                    this._drawingTool.addNewDrawing(new RayLine(this._handlerID, d.points[0], options));
+                    this._drawingTool.addNewDrawing(new RayLine(d.points[0], d.options));
                     break;
                 case "VerticalLine":
-                    this._drawingTool.addNewDrawing(new VerticalLine(this._handlerID, d.points[0], options));
+                    this._drawingTool.addNewDrawing(new VerticalLine(d.points[0], d.options));
                     break;
             }
         })
     }
 
-    public displayTrendlineCustomStats(stats: Array<{label: string, value: string}>): void {
-        const infoBox = TrendLine.getInfoBox();
-        if (infoBox && infoBox.isVisible()) {
-            infoBox.resetToBaseContent();
-            stats.forEach(stat => {
-                infoBox.appendContent(`<br><span class="custom-stat-item">${stat.label}: ${stat.value}</span>`);
-            });
+    public requestTrendlineCustomStats(priceRange: number, barCount: number): void {
+        if (window.callbackFunction) {
+            const dataString = `${priceRange}_~_${barCount}`;
+            window.callbackFunction(`calculate_trendline_custom_stats_${this._handlerID}_~_${dataString}`);
+        } else {
+            console.warn("window.callbackFunction is not defined. Cannot request custom trendline stats.");
+        }
+    }
+
+    public receiveTrendlineCustomStats(jsonString: string): void {
+        try {
+            const customStats: { label: string, value: string }[] = JSON.parse(jsonString);
+            const infoBox = TrendLine.getInfoBoxInstance();
+
+            if (infoBox) {
+                let htmlContent = '';
+                if (customStats.length > 0) {
+                    htmlContent += '<hr style="border-color: rgb(80,80,80); margin-top: 5px; margin-bottom: 3px; border-style: dashed;">';
+                    customStats.forEach(stat => {
+                        htmlContent += `<div style="padding: 1px 5px;">${stat.label}: ${stat.value}</div>`;
+                    });
+                }
+                infoBox.updateCustomStats(htmlContent);
+            } else {
+                console.warn("TrendLine InfoBox instance not found while trying to receive custom stats.");
+            }
+        } catch (e) {
+            console.error("Error processing custom trendline stats from Python:", e, jsonString);
+            const infoBox = TrendLine.getInfoBoxInstance();
+            if (infoBox) {
+                infoBox.updateCustomStats('<div style="padding: 1px 5px; color: red;">Error loading custom stats.</div>');
+            }
         }
     }
 }

@@ -19,40 +19,28 @@ import { Drawing } from '../drawing/drawing';
 
 export class TrendLine extends TwoPointDrawing {
     _type = "TrendLine"
-    public static _infoBox: TrendLineInfoBox | null = null;
+    private static _infoBox: TrendLineInfoBox | null = null;
 
     constructor(
-        handlerId: string,
         p1: Point,
         p2: Point,
         options?: Partial<DrawingOptions>
     ) {
-        super(handlerId, p1, p2, options)
+        super(p1, p2, options)
         this._paneViews = [new TrendLinePaneView(this)];
     }
 
-    public static getInfoBox(): TrendLineInfoBox | null {
+    public static getInfoBoxInstance(): TrendLineInfoBox | null {
         return TrendLine._infoBox;
     }
 
-    private _formatDuration(ms: number): string {
-        if (ms < 0) ms = 0;
-        let seconds = Math.floor(ms / 1000);
-        let minutes = Math.floor(seconds / 60);
-        let hours = Math.floor(minutes / 60);
-        const days = Math.floor(hours / 24);
-
-        seconds %= 60;
-        minutes %= 60;
-        hours %= 24;
-
-        let parts: string[] = [];
-        if (days > 0) parts.push(`${days}d`);
-        if (hours > 0) parts.push(`${hours}h`);
-        if (minutes > 0) parts.push(`${minutes}m`);
-        if (parts.length === 0 && seconds >= 0) parts.push(`${seconds}s`);
-        
-        return parts.join(', ') || '0s';
+    private static _ensureInfoBox(chartApi: IChartApi): TrendLineInfoBox {
+        if (!TrendLine._infoBox) {
+            const chartElement = chartApi.chartElement();
+            const container = chartElement.parentElement || document.body;
+            TrendLine._infoBox = new TrendLineInfoBox(container);
+        }
+        return TrendLine._infoBox;
     }
 
     _moveToState(state: InteractionState) {
@@ -143,7 +131,11 @@ export class TrendLine extends TwoPointDrawing {
     _handleHoverInteraction(param: MouseEventParams) {
         super._handleHoverInteraction(param);
 
-        if (!this.chart) {
+        if (!this.chart || !this.drawingTool || !this.drawingTool.toolBox) {
+            const infoBoxInstance = TrendLine.getInfoBoxInstance();
+            if (infoBoxInstance?.isVisible()) {
+                infoBoxInstance.hide();
+            }
             return;
         }
         const infoBox = TrendLine._ensureInfoBox(this.chart);
@@ -156,27 +148,23 @@ export class TrendLine extends TwoPointDrawing {
                 return;
             }
 
-            infoBox.resetToBaseContent();
-
             const priceFormatter = this.series.priceFormatter();
             const priceRange = Math.abs(p2.price - p1.price);
-            
-            let numBars: number | string = 'N/A';
-
+            let numBars = 0;
             if (p1.logical !== null && p2.logical !== null && p1.logical !== undefined && p2.logical !== undefined) {
                 numBars = Math.abs(p2.logical - p1.logical);
             }
             
-            const baseHtmlContent = `
+            const baseContent = `
                 <div style="padding: 5px;">
                     <strong>Trend Line</strong><br>
                     <hr style="border-color: rgb(80,80,80); margin-top: 3px; margin-bottom: 5px;">
                     Price Range: ${priceFormatter.format(priceRange)}<br>
-                    Bars: ${numBars.toString()}
+                    Bars: ${numBars}
                 </div>
             `;
-            
-            infoBox.setContent(baseHtmlContent);
+            infoBox.setBaseContent(baseContent);
+            infoBox.updateCustomStats('');
             
             let posX = 0;
             let posY = 0;
@@ -191,31 +179,12 @@ export class TrendLine extends TwoPointDrawing {
             infoBox.setPosition(posX, posY);
             infoBox.show();
 
-            if (this._handlerId) {
-                 const payload = [
-                    p1.time, p1.price, p1.logical,
-                    p2.time, p2.price, p2.logical,
-                    priceRange, 
-                    (typeof numBars === 'number' ? numBars : -1)
-                 ];
-                 window.callbackFunction(`request_trendline_custom_stats_${this._handlerId}_~_${JSON.stringify(payload)}`);
-            } else {
-                console.warn("TrendLine: _handlerId not available for requesting custom stats.");
-            }
+            this.drawingTool.toolBox.requestTrendlineCustomStats(priceRange, numBars);
 
         } else {
             if (Drawing.lastHoveredObject === this && infoBox.isVisible()) {
                 infoBox.hide();
             }
         }
-    }
-
-    private static _ensureInfoBox(chartApi: IChartApi): TrendLineInfoBox {
-        if (!TrendLine._infoBox) {
-            const chartElement = chartApi.chartElement();
-            const container = chartElement.parentElement || document.body;
-            TrendLine._infoBox = new TrendLineInfoBox(container);
-        }
-        return TrendLine._infoBox;
     }
 }

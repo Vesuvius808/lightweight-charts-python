@@ -9,6 +9,7 @@ import { PluginBase } from '../plugin-base';
 import { DiffPoint, Point } from './data-source';
 import { DrawingOptions, defaultOptions } from './options';
 import { DrawingPaneView } from './pane-view';
+import { DrawingTool } from './drawing-tool';
 
 export enum InteractionState {
     NONE,
@@ -24,7 +25,7 @@ export abstract class Drawing extends PluginBase {
     _paneViews: DrawingPaneView[] = [];
     _options: DrawingOptions;
     protected _originalOptions: DrawingOptions;
-    protected _handlerId: string;
+    public drawingTool!: DrawingTool;
 
     abstract _type: string;
     protected _points: (Point|null)[] = [];
@@ -43,11 +44,9 @@ export abstract class Drawing extends PluginBase {
     protected _listeners: any[] = [];
 
     constructor(
-        handlerId: string,
         options?: Partial<DrawingOptions>
     ) {
         super()
-        this._handlerId = handlerId;
         this._options = {
             ...defaultOptions,
             ...options,

@@ -9,8 +9,8 @@ import { HorizontalLine } from "./horizontal-line";
 export class RayLine extends HorizontalLine {
     _type = 'RayLine';
 
-    constructor(handlerId: string, point: Point, options: DeepPartial<DrawingOptions>) {
-        super(handlerId, {...point}, options);
+    constructor(point: Point, options: DeepPartial<DrawingOptions>) {
+        super({...point}, options);
         this._point.time = point.time;
     }
 
