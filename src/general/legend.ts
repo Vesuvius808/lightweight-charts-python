@@ -119,14 +119,16 @@ export class Legend {
         row.appendChild(toggle)
         this.seriesContainer.appendChild(row)
 
-        const color = series.options().color;
+        const options: any = series.options(); // Cast to any to simplify access
+        let seriesColor = options.color || options.upColor || '#888888'; // Get color, fallback to upColor, then gray
+
         this._lines.push({
             name: name,
             div: div,
             row: row,
             toggle: toggle,
             series: series,
-            solid: color.startsWith('rgba') ? color.replace(/[^,]+(?=\))/, '1') : color
+            solid: seriesColor.startsWith('rgba') ? seriesColor.replace(/[^,]+(?=\))/, '1') : seriesColor
         });
     }
 

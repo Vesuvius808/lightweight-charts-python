@@ -1,10 +1,6 @@
 import {
     MouseEventParams,
-    Time,
-    UTCTimestamp,
-    BusinessDay,
     IChartApi,
-    ISeriesApi
 } from 'lightweight-charts';
 
 
