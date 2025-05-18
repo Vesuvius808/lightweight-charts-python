@@ -163,31 +163,17 @@ export class TrendLine extends TwoPointDrawing {
             const priceFormatter = this.series.priceFormatter();
             const priceRange = Math.abs(p2.price - p1.price);
             
-            let timeRangeStr = 'N/A';
             let numBars = 'N/A';
 
-            if (typeof p1.time === 'number' && typeof p2.time === 'number') {
-                const timeDiffMs = Math.abs(p2.time - p1.time) * 1000;
-                timeRangeStr = this._formatDuration(timeDiffMs);
-            }
             if (p1.logical !== null && p2.logical !== null && p1.logical !== undefined && p2.logical !== undefined) {
                 numBars = Math.abs(p2.logical - p1.logical).toString();
             }
             
-            const p1TimeStr = typeof p1.time === 'number' ? new Date(p1.time * 1000).toLocaleString() : 'N/A';
-            const p2TimeStr = typeof p2.time === 'number' ? new Date(p2.time * 1000).toLocaleString() : 'N/A';
-
             const content = `
                 <div style="padding: 5px;">
-                    <strong>Trend Line Stats</strong><br>
+                    <strong>Trend Line</strong><br>
                     <hr style="border-color: rgb(80,80,80); margin-top: 3px; margin-bottom: 5px;">
-                    Start Time: ${p1TimeStr}<br>
-                    End Time: ${p2TimeStr}<br>
-                    Start Price: ${priceFormatter.format(p1.price)}<br>
-                    End Price: ${priceFormatter.format(p2.price)}<br>
-                    <hr style="border-color: rgb(80,80,80); margin-top: 5px; margin-bottom: 3px;">
                     Price Range: ${priceFormatter.format(priceRange)}<br>
-                    Time Range: ${timeRangeStr}<br>
                     Bars: ${numBars}
                 </div>
             `;
