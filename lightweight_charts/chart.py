@@ -11,6 +11,9 @@ from .util import parse_event_message, FLOAT
 import os
 import threading
 
+from .toolbox import ToolBox
+from .const import LineStyle # Ensure LineStyle is imported
+
 
 class CallbackAPI:
     def __init__(self, emit_queue):
@@ -189,6 +192,11 @@ class Chart(abstract.AbstractChart):
             window.handlers = Chart._main_window_handlers
             super().__init__(window, inner_width, inner_height, scale_candles_only, toolbox, position=position, series_type=series_type)
 
+        if toolbox:
+            self.toolbox = ToolBox(self)
+        else:
+            self.toolbox = None
+
     def show(self, block: bool = False):
         """
         Shows the chart window.\n
@@ -235,3 +243,38 @@ class Chart(abstract.AbstractChart):
         """
         Chart.WV.exit()
         self.is_alive = False
+
+    def add_interactive_trendline(self, start_time, start_price: float, end_time, end_price: float,
+                                  color: str = 'rgb(15, 139, 237)', width: int = 2,
+                                  style: LineStyle = LineStyle.SOLID, ray: bool = False):
+        """
+        Adds an interactive trendline programmatically to the chart.
+
+        This trendline behaves like one drawn using the toolbox,
+        including interactions (drag, context menu) and hover labels
+        with custom statistics.
+
+        Requires the chart to be initialized with `toolbox=True`.
+
+        Args:
+            start_time: Time for the start point of the trendline.
+                        Can be a datetime object, pandas Timestamp, or recognized string/number.
+            start_price (float): Price for the start point.
+            end_time: Time for the end point of the trendline.
+            end_price (float): Price for the end point.
+            color (str, optional): Color of the trendline. Defaults to 'rgb(15, 139, 237)'.
+            width (int, optional): Width of the trendline. Defaults to 2.
+            style (LineStyle, optional): Style of the trendline (e.g., LineStyle.SOLID).
+                                       Defaults to LineStyle.SOLID.
+            ray (bool, optional): If True, the trendline extends indefinitely to the right.
+                                  Defaults to False.
+        """
+        if not self.toolbox:
+            print("Warning: Toolbox is not enabled (initialize Chart with toolbox=True). "
+                  "Interactive trendline will not be added.")
+            return
+
+        self.toolbox.add_programmatic_trendline(
+            start_time, start_price, end_time, end_price,
+            color=color, width=width, style=style, ray=ray
+        )

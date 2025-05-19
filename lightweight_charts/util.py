@@ -82,6 +82,16 @@ FLOAT = Literal['left', 'right', 'top', 'bottom']
 
 
 def as_enum(value, string_types):
+    if string_types == LINE_STYLE:
+        # Map Python line style strings to JavaScript LineStyle enum values from lightweight-charts
+        style_map = {
+            'solid': 0,  # LineStyle.Solid
+            'dotted': 1,  # LineStyle.Dotted
+            'dashed': 2,  # LineStyle.Dashed
+            'large_dashed': 3,  # LineStyle.LargeDashed
+            'sparse_dotted': 4  # LineStyle.SparseDotted
+        }
+        return style_map.get(value, 0)  # Default to solid (0) if invalid style
     types = string_types.__args__
     return -1 if value not in types else types.index(value)
 

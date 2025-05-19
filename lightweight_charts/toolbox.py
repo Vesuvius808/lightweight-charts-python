@@ -24,9 +24,11 @@ class ToolBox:
 
         Args:
             label (str): The label for the calculated stat (e.g., "Volume Delta").
-            calculator_function (callable): A Python function that takes two arguments:
-                                            `price_range` (float) and `bar_count` (int),
-                                            and returns a string or number to be displayed.
+            calculator_function (callable): A Python function that can accept either:
+                - Two arguments: `price_range` (float) and `bar_count` (int)
+                - Four arguments: `price_range` (float), `bar_count` (int),
+                                `start_index` (int), and `end_index` (int)
+                The function should return a string or number to be displayed.
         """
         if not callable(calculator_function):
             raise ValueError("calculator_function must be callable.")
@@ -34,19 +36,27 @@ class ToolBox:
 
     def _handle_calculate_trendline_custom_stats(self, data_str: str):
         try:
-            # data_str is expected to be "priceRange---barCount"
-            parts = data_str.split('---') # Use a different delimiter here
-            if len(parts) != 2:
-                raise ValueError(f"Expected 2 parts in data_str, got {len(parts)}. data_str: {data_str}")
+            # data_str is expected to be "priceRange---barCount---startIndex---endIndex"
+            parts = data_str.split('---')
+            if len(parts) != 4:
+                raise ValueError(f"Expected 4 parts in data_str, got {len(parts)}. data_str: {data_str}")
             price_range = float(parts[0])
             bar_count = int(parts[1])
+            start_index = int(parts[2])
+            end_index = int(parts[3])
 
             results = []
             for item in self.trendline_custom_stat_calculators:
                 label = item['label']
                 func = item['func']
                 try:
-                    value = func(price_range, bar_count)
+                    # Check if function accepts 4 arguments
+                    import inspect
+                    sig = inspect.signature(func)
+                    if len(sig.parameters) >= 4:
+                        value = func(price_range, bar_count, start_index, end_index)
+                    else:
+                        value = func(price_range, bar_count)
                     results.append({"label": str(label), "value": str(value)})
                 except Exception as e:
                     print(f"Error executing custom trendline stat calculator for '{label}': {e}")

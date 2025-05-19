@@ -147,8 +147,12 @@ export class TrendLine extends TwoPointDrawing {
             const priceFormatter = this.series.priceFormatter();
             const priceRange = Math.abs(p2.price - p1.price);
             let numBars = 0;
+            let startIndex = 0;
+            let endIndex = 0;
             if (p1.logical !== null && p2.logical !== null && p1.logical !== undefined && p2.logical !== undefined) {
                 numBars = Math.abs(p2.logical - p1.logical);
+                startIndex = Math.min(p1.logical, p2.logical);
+                endIndex = Math.max(p1.logical, p2.logical);
             }
             
             const baseContent = `
@@ -175,7 +179,7 @@ export class TrendLine extends TwoPointDrawing {
             infoBox.setPosition(posX, posY);
             infoBox.show();
 
-            this.drawingTool.toolBox.requestTrendlineCustomStats(priceRange, numBars);
+            this.drawingTool.toolBox.requestTrendlineCustomStats(priceRange, numBars, startIndex, endIndex);
 
         } else {
             if (Drawing.lastHoveredObject === this && infoBox.isVisible()) {
