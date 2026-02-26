@@ -30,7 +30,6 @@ class Drawing(Pane):
         for i in range(0, len(points), 2):
             formatted_points.append(make_js_point(self.chart, points[i], points[i + 1]))
         self.run_script(f'{self.id}.updatePoints({", ".join(formatted_points)})')
-        print(f'{self.id}.updatePoints({", ".join(formatted_points)})')
 
     def delete(self):
         """
@@ -126,10 +125,25 @@ class VerticalLine(Drawing):
     def __init__(self, chart, time, color, width, style, text, func=None):
         super().__init__(chart, func)
         self.time = time
+        # Create a complete point with time, logical, and price
+        # For vertical lines, we need a price for rendering position
+        # We'll use 0 as a default price since vertical lines span the entire chart height
+        # and the price mainly affects label positioning
+        price = '0'
+        
+        formatted_time = chart._single_datetime_format(time)
         self.run_script(f'''
 
         {self.id} = new Lib.VerticalLine(
-            {{time: {self.chart._single_datetime_format(time)}}},
+            {{
+                time: {formatted_time},
+                logical: {chart.id}.chart.timeScale()
+                            .coordinateToLogical(
+                                {chart.id}.chart.timeScale()
+                                .timeToCoordinate({formatted_time})
+                            ),
+                price: {price}
+            }},
             {{
                 lineColor: '{color}',
                 lineStyle: {as_enum(style, LINE_STYLE)},
@@ -143,8 +157,7 @@ class VerticalLine(Drawing):
 
     def update(self, time: TIME):
         self.run_script(f'{self.id}.updatePoints({{time: {time}}})')
-        # self.run_script(f'{self.id}.updatePrice({price})')
-        self.price = price
+        self.time = time
 
     def options(self, color='#1E80F0', style='solid', width=4, text=''):
         super().options(color, style, width)
@@ -158,15 +171,25 @@ class RayLine(Drawing):
         value: NUM,
         round: bool = False,
         color: str = '#1E80F0',
-        width: int = 2,
-        style: LINE_STYLE = 'solid',
+        width: NUM = 0.5,
+        style: LINE_STYLE = 'dashed',
         text: str = '',
         func = None,
     ):
         super().__init__(chart, func)
+        # Create a complete point with time, logical, and price
+        formatted_time = chart._single_datetime_format(start_time)
         self.run_script(f'''
         {self.id} = new Lib.RayLine(
-            {{time: {self.chart._single_datetime_format(start_time)}, price: {value}}},
+            {{
+                time: {formatted_time},
+                logical: {chart.id}.chart.timeScale()
+                            .coordinateToLogical(
+                                {chart.id}.chart.timeScale()
+                                .timeToCoordinate({formatted_time})
+                            ),
+                price: {value}
+            }},
             {{
                 lineColor: '{color}',
                 lineStyle: {as_enum(style, LINE_STYLE)},

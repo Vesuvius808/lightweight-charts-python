@@ -8,6 +8,8 @@ import { IChartApi, ISeriesApi, SeriesType } from "lightweight-charts";
 import { HorizontalLine } from "../horizontal-line/horizontal-line";
 import { RayLine } from "../horizontal-line/ray-line";
 import { VerticalLine } from "../vertical-line/vertical-line";
+import { Zigzag } from "../zigzag/zigzag";
+import { ABTrendLine } from "../ab-trendline/ab-trendline";
 
 
 interface Icon {
@@ -24,6 +26,8 @@ export class ToolBox {
     private static readonly RAY_SVG: string = '<rect x="8" y="14" width="17" height="1"/><path d="M3.67,14.5l2.83,2.83l2.83-2.83L6.5,11.67L3.67,14.5z M7.91,14.5L6.5,15.91L5.09,14.5l1.41-1.41L7.91,14.5z"/>';
     private static readonly BOX_SVG: string = '<rect x="8" y="6" width="12" height="1"/><rect x="9" y="22" width="11" height="1"/><path d="M3.67,6.5L6.5,9.33L9.33,6.5L6.5,3.67L3.67,6.5z M7.91,6.5L6.5,7.91L5.09,6.5L6.5,5.09L7.91,6.5z"/><path d="M19.67,6.5l2.83,2.83l2.83-2.83L22.5,3.67L19.67,6.5z M23.91,6.5L22.5,7.91L21.09,6.5l1.41-1.41L23.91,6.5z"/><path d="M19.67,22.5l2.83,2.83l2.83-2.83l-2.83-2.83L19.67,22.5z M23.91,22.5l-1.41,1.41l-1.41-1.41l1.41-1.41L23.91,22.5z"/><path d="M3.67,22.5l2.83,2.83l2.83-2.83L6.5,19.67L3.67,22.5z M7.91,22.5L6.5,23.91L5.09,22.5l1.41-1.41L7.91,22.5z"/><rect x="22" y="9" width="1" height="11"/><rect x="6" y="9" width="1" height="11"/>';
     private static readonly VERT_SVG: string = ToolBox.RAY_SVG;
+    private static readonly ZIGZAG_SVG: string = '<path d="M2,22 L9,8 L16,22 L23,8 L26,8 L18,24 L11,10 L4,24 Z"/>';
+    private static readonly AB_TREND_SVG: string = '<path d="M2,22 L9,8 L16,22 L19,22 L12,8 L5,22 Z"/>'; // Simplified Zigzag for AB
 
     div: HTMLDivElement;
     private activeIcon: Icon | null = null;
@@ -85,6 +89,8 @@ export class ToolBox {
         this.buttons.push(this._makeToolBoxElement(RayLine, 'KeyR', ToolBox.RAY_SVG));
         this.buttons.push(this._makeToolBoxElement(Box, 'KeyB', ToolBox.BOX_SVG));
         this.buttons.push(this._makeToolBoxElement(VerticalLine, 'KeyV', ToolBox.VERT_SVG, true));
+        this.buttons.push(this._makeToolBoxElement(Zigzag, 'KeyZ', ToolBox.ZIGZAG_SVG));
+        this.buttons.push(this._makeToolBoxElement(ABTrendLine, 'KeyA', ToolBox.AB_TREND_SVG));
         for (const button of this.buttons) {
             div.appendChild(button);
         }
@@ -193,13 +199,35 @@ export class ToolBox {
                 case "VerticalLine":
                     this._drawingTool.addNewDrawing(new VerticalLine(d.points[0], d.options));
                     break;
+                case "Zigzag":
+                    const zigzag = new Zigzag(d.points[0], d.points[1], d.options);
+                    for (let i = 2; i < d.points.length; i++) {
+                        zigzag.points.push(d.points[i]);
+                    }
+                    this._drawingTool.addNewDrawing(zigzag);
+                    break;
+                case "ABTrendLine":
+                    const abTrendLine = new ABTrendLine(d.points[0], d.points[1], d.options);
+                    for (let i = 2; i < d.points.length; i++) {
+                        abTrendLine.points.push(d.points[i]);
+                    }
+                    this._drawingTool.addNewDrawing(abTrendLine);
+                    break;
             }
         })
     }
 
-    public requestTrendlineCustomStats(priceRange: number, barCount: number): void {
+    public log(msg: string): void {
         if (window.callbackFunction) {
-            const dataString = `${priceRange}---${barCount}`;
+            window.callbackFunction(`log_${this._handlerID}_~_${msg}`);
+        } else {
+            console.log(msg);
+        }
+    }
+
+    public requestTrendlineCustomStats(priceRange: number, barCount: number, startIndex: number, endIndex: number): void {
+        if (window.callbackFunction) {
+            const dataString = `${priceRange}---${barCount}---${startIndex}---${endIndex}`;
             window.callbackFunction(`calculate_trendline_custom_stats_${this._handlerID}_~_${dataString}`);
         } else {
             console.warn("window.callbackFunction is not defined. Cannot request custom trendline stats.");
@@ -226,6 +254,74 @@ export class ToolBox {
         } catch (e) {
             console.error("Error processing custom trendline stats from Python:", e, jsonString);
             const infoBox = TrendLine.getInfoBoxInstance();
+            if (infoBox) {
+                infoBox.updateCustomStats('<div style="padding: 1px 5px; color: red;">Error loading custom stats.</div>');
+            }
+        }
+    }
+
+    public requestZigzagCustomStats(dataString: string): void {
+        if (window.callbackFunction) {
+            window.callbackFunction(`calculate_zigzag_custom_stats_${this._handlerID}_~_${dataString}`);
+        } else {
+            console.warn("window.callbackFunction is not defined. Cannot request custom zigzag stats.");
+        }
+    }
+
+    public receiveZigzagCustomStats(jsonString: string): void {
+        try {
+            const customStats: { label: string, value: string }[] = JSON.parse(jsonString);
+            const infoBox = Zigzag.getInfoBoxInstance();
+
+            if (infoBox) {
+                let htmlContent = '';
+                if (customStats.length > 0) {
+                    htmlContent += '<hr style="border-color: rgb(80,80,80); margin-top: 5px; margin-bottom: 3px; border-style: dashed;">';
+                    customStats.forEach(stat => {
+                        htmlContent += `<div style="padding: 1px 5px;">${stat.label}: ${stat.value}</div>`;
+                    });
+                }
+                infoBox.updateCustomStats(htmlContent);
+            } else {
+                console.warn("Zigzag InfoBox instance not found while trying to receive custom stats.");
+            }
+        } catch (e) {
+            console.error("Error processing custom zigzag stats from Python:", e, jsonString);
+            const infoBox = Zigzag.getInfoBoxInstance();
+            if (infoBox) {
+                infoBox.updateCustomStats('<div style="padding: 1px 5px; color: red;">Error loading custom stats.</div>');
+            }
+        }
+    }
+
+    public requestABTrendLineCustomStats(dataString: string): void {
+        if (window.callbackFunction) {
+            window.callbackFunction(`calculate_ab_trendline_custom_stats_${this._handlerID}_~_${dataString}`);
+        } else {
+            console.warn("window.callbackFunction is not defined. Cannot request custom ab trendline stats.");
+        }
+    }
+
+    public receiveABTrendLineCustomStats(jsonString: string): void {
+        try {
+            const customStats: { label: string, value: string }[] = JSON.parse(jsonString);
+            const infoBox = ABTrendLine.getInfoBoxInstance();
+
+            if (infoBox) {
+                let htmlContent = '';
+                if (customStats.length > 0) {
+                    htmlContent += '<hr style="border-color: rgb(80,80,80); margin-top: 5px; margin-bottom: 3px; border-style: dashed;">';
+                    customStats.forEach(stat => {
+                        htmlContent += `<div style="padding: 1px 5px;">${stat.label}: ${stat.value}</div>`;
+                    });
+                }
+                infoBox.updateCustomStats(htmlContent);
+            } else {
+                console.warn("ABTrendLine InfoBox instance not found while trying to receive custom stats.");
+            }
+        } catch (e) {
+            console.error("Error processing custom ab trendline stats from Python:", e, jsonString);
+            const infoBox = ABTrendLine.getInfoBoxInstance();
             if (infoBox) {
                 infoBox.updateCustomStats('<div style="padding: 1px 5px; color: red;">Error loading custom stats.</div>');
             }

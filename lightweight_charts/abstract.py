@@ -307,14 +307,21 @@ class SeriesCommon(Pane):
         self.markers.pop(marker_id)
         self._update_markers()
 
-    def horizontal_line(self, price: NUM, color: str = 'rgb(122, 146, 202)', width: int = 2,
-                        style: LINE_STYLE = 'solid', text: str = '', axis_label_visible: bool = True,
+    def horizontal_line(self, price: NUM, color: str = 'rgb(122, 146, 202)', width: NUM = 0.5,
+                        style: LINE_STYLE = 'dashed', text: str = '', axis_label_visible: bool = True,
                         func: Optional[Callable] = None
                         ) -> 'HorizontalLine':
         """
         Creates a horizontal line at the given price.
         """
-        return HorizontalLine(self, price, color, width, style, text, axis_label_visible, func)
+        line = HorizontalLine(self, price, color, width, style, text, axis_label_visible, func)
+        # Track drawing for deletion
+        if hasattr(self, '_drawings'):
+            self._drawings.append(line)
+        # Add drawing to toolbox for interactivity
+        if hasattr(self, 'toolbox'):
+            self.run_script(f'if ({self.id}.toolBox) {self.id}.toolBox.addNewDrawing({line.id})')
+        return line
 
     def trend_line(
         self,
@@ -324,10 +331,17 @@ class SeriesCommon(Pane):
         end_value: NUM,
         round: bool = False,
         line_color: str = '#1E80F0',
-        width: int = 2,
-        style: LINE_STYLE = 'solid',
-    ) -> TwoPointDrawing:
-        return TrendLine(*locals().values())
+        width: NUM = 0.5,
+        style: LINE_STYLE = 'dashed'
+    ) -> TrendLine:
+        line = TrendLine(*locals().values())
+        # Track drawing for deletion
+        if hasattr(self, '_drawings'):
+            self._drawings.append(line)
+        # Add drawing to toolbox for interactivity
+        if hasattr(self, 'toolbox'):
+            self.run_script(f'if ({self.id}.toolBox) {self.id}.toolBox.addNewDrawing({line.id})')
+        return line
 
     def box(
         self,
@@ -336,12 +350,19 @@ class SeriesCommon(Pane):
         end_time: TIME,
         end_value: NUM,
         round: bool = False,
-        color: str = '#1E80F0',
+        line_color: str = '#1E80F0',
         fill_color: str = 'rgba(255, 255, 255, 0.2)',
-        width: int = 2,
-        style: LINE_STYLE = 'solid',
-    ) -> TwoPointDrawing:
-        return Box(*locals().values())
+        width: NUM = 0.5,
+        style: LINE_STYLE = 'dashed'
+    ) -> Box:
+        box = Box(*locals().values())
+        # Track drawing for deletion
+        if hasattr(self, '_drawings'):
+            self._drawings.append(box)
+        # Add drawing to toolbox for interactivity
+        if hasattr(self, 'toolbox'):
+            self.run_script(f'if ({self.id}.toolBox) {self.id}.toolBox.addNewDrawing({box.id})')
+        return box
 
     def ray_line(
         self,
@@ -349,22 +370,35 @@ class SeriesCommon(Pane):
         value: NUM,
         round: bool = False,
         color: str = '#1E80F0',
-        width: int = 2,
-        style: LINE_STYLE = 'solid',
+        width: NUM = 0.5,
+        style: LINE_STYLE = 'dashed',
         text: str = ''
     ) -> RayLine:
-    # TODO
-        return RayLine(*locals().values())
+        line = RayLine(*locals().values())
+        # Track drawing for deletion
+        if hasattr(self, '_drawings'):
+            self._drawings.append(line)
+        # Add drawing to toolbox for interactivity
+        if hasattr(self, 'toolbox'):
+            self.run_script(f'if ({self.id}.toolBox) {self.id}.toolBox.addNewDrawing({line.id})')
+        return line
 
     def vertical_line(
         self,
         time: TIME,
         color: str = '#1E80F0',
-        width: int = 2,
-        style: LINE_STYLE ='solid',
+        width: NUM = 0.5,
+        style: LINE_STYLE ='dashed',
         text: str = ''
     ) -> VerticalLine:
-        return VerticalLine(*locals().values())
+        line = VerticalLine(*locals().values())
+        # Track drawing for deletion
+        if hasattr(self, '_drawings'):
+            self._drawings.append(line)
+        # Add drawing to toolbox for interactivity
+        if hasattr(self, 'toolbox'):
+            self.run_script(f'if ({self.id}.toolBox) {self.id}.toolBox.addNewDrawing({line.id})')
+        return line
 
     def clear_markers(self):
         """
@@ -705,6 +739,17 @@ class AbstractChart(Candlestick, Pane):
         self._width = width
         self._height = height
         self.events: Events = Events(self)
+        
+        # Crosshair position tracking
+        self._crosshair_time = None
+        self._crosshair_price = None
+        
+        # Drawing shortcuts tracking
+        self._drawing_shortcuts_enabled = False
+        self._drawing_shortcut_handlers = {}
+        
+        # Drawing management
+        self._drawings = []  # Track all drawings for deletion
 
         from lightweight_charts.polygon import PolygonAPI
         self.polygon: PolygonAPI = PolygonAPI(self)
@@ -726,7 +771,7 @@ class AbstractChart(Candlestick, Pane):
 
     def create_line(
             self, name: str = '', color: str = 'rgba(214, 237, 255, 0.6)',
-            style: LINE_STYLE = 'solid', width: int = 2,
+            style: LINE_STYLE = 'solid', width: NUM = 1,
             price_line: bool = True, price_label: bool = True, price_scale_id: Optional[str] = None
     ) -> Line:
         """
@@ -856,6 +901,237 @@ class AbstractChart(Candlestick, Pane):
             }}
         }})''')
 
+    def get_crosshair_position(self):
+        """
+        Returns the current crosshair position as a tuple (time, price).
+        Returns (None, None) if crosshair position is not available.
+        """
+        return (self._crosshair_time, self._crosshair_price)
+
+    def set_crosshair_position(self, time: TIME, price: NUM):
+        """
+        Sets the crosshair position to the specified time and price.
+        
+        Args:
+            time: The time coordinate for the crosshair
+            price: The price coordinate for the crosshair
+        """
+        # Format the time for JavaScript
+        formatted_time = self._single_datetime_format(time)
+        
+        self.run_script(f'''
+        {self.id}.chart.setCrosshairPosition(
+            {price},
+            {formatted_time},
+            {self.id}.series
+        )''')
+        # Update internal tracking
+        # Convert time to timestamp if it's a datetime object
+        if hasattr(time, 'timestamp'):
+            self._crosshair_time = time.timestamp()
+        elif isinstance(time, (int, float)):
+            self._crosshair_time = float(time)
+        else:
+            self._crosshair_time = None
+            
+        self._crosshair_price = float(price) if isinstance(price, (int, float)) else None
+
+    def clear_crosshair_position(self):
+        """
+        Clears the crosshair position from the chart.
+        """
+        self.run_script(f'{self.id}.chart.clearCrosshairPosition()')
+        self._crosshair_time = None
+        self._crosshair_price = None
+
+    def enable_drawing_shortcuts(self, enabled: bool = True):
+        """
+        Enables or disables drawing shortcuts.
+        
+        When enabled, pressing shortcut keys will automatically create drawings
+        at the current crosshair position:
+        - 'h': Horizontal line at crosshair price
+        - 'v': Vertical line at crosshair time
+        - 'r': Ray line at crosshair position
+        - 't': Trend line (requires two points)
+        - 'b': Box (requires two points)
+        
+        Args:
+            enabled: Whether to enable drawing shortcuts (default: True)
+        """
+        self._drawing_shortcuts_enabled = enabled
+        
+        if enabled:
+            # Horizontal line shortcut (h)
+            self.hotkey(None, 'h', lambda *_: self._create_horizontal_line_at_crosshair())
+            # Vertical line shortcut (v)
+            self.hotkey(None, 'v', lambda *_: self._create_vertical_line_at_crosshair())
+            # Ray line shortcut (r)
+            self.hotkey(None, 'r', lambda *_: self._create_ray_line_at_crosshair())
+            # Clear all drawings shortcut (c)
+            self.hotkey(None, 'c', lambda *_: self._clear_all_drawings())
+            # List drawings shortcut (l)
+            self.hotkey(None, 'l', lambda *_: self._list_drawings_info())
+        else:
+            # Remove shortcut handlers if they exist
+            for key in ['h', 'v', 'r', 'c', 'l']:
+                if key in self._drawing_shortcut_handlers:
+                    # Note: The current hotkey implementation doesn't have a remove method
+                    # We'll just track that shortcuts are disabled
+                    pass
+    
+    def _list_drawings_info(self):
+        """Lists information about all tracked drawings."""
+        if not hasattr(self, '_drawings') or not self._drawings:
+            print("No drawings tracked.")
+            return
+        
+        print(f"\nTracked Drawings ({len(self._drawings)} total):")
+        print("-" * 50)
+        for i, drawing in enumerate(self._drawings):
+            drawing_type = type(drawing).__name__
+            print(f"{i+1}. {drawing_type}: id={drawing.id}")
+            
+            # Try to get more info based on drawing type
+            if hasattr(drawing, 'price'):
+                print(f"   Price: {drawing.price}")
+            if hasattr(drawing, 'time'):
+                print(f"   Time: {drawing.time}")
+            if hasattr(drawing, 'value'):
+                print(f"   Value: {drawing.value}")
+            if hasattr(drawing, 'start_time') and hasattr(drawing, 'start_value'):
+                print(f"   Start: time={drawing.start_time}, value={drawing.start_value}")
+            if hasattr(drawing, 'end_time') and hasattr(drawing, 'end_value'):
+                print(f"   End: time={drawing.end_time}, value={drawing.end_value}")
+            
+            print()
+        print("-" * 50)
+
+    def _create_horizontal_line_at_crosshair(self):
+        """Creates a horizontal line at the current crosshair price."""
+        crosshair_time, crosshair_price = self.get_crosshair_position()
+        if crosshair_price is not None:
+            # Create horizontal line with default styling
+            line = self.horizontal_line(
+                price=crosshair_price,
+                color='rgb(122, 146, 202)',
+                width=0.5,
+                style='dashed',
+                text=f'H: {crosshair_price:.2f}'
+            )
+            print(f"Created horizontal line at price: {crosshair_price}")
+            return line
+        else:
+            print("No crosshair position available. Move crosshair first.")
+            return None
+
+    def _create_vertical_line_at_crosshair(self):
+        """Creates a vertical line at the current crosshair time."""
+        crosshair_time, crosshair_price = self.get_crosshair_position()
+        if crosshair_time is not None:
+            # Convert timestamp to datetime if needed
+            from datetime import datetime
+            if isinstance(crosshair_time, (int, float)):
+                # Convert timestamp to datetime
+                import pandas as pd
+                crosshair_time = pd.to_datetime(crosshair_time, unit='s')
+            
+            # Create vertical line with default styling
+            line = self.vertical_line(
+                time=crosshair_time,
+                color='#1E80F0',
+                width=0.5,
+                style='dashed',
+                text='V'
+            )
+            print(f"Created vertical line at time: {crosshair_time}")
+            return line
+        else:
+            print("No crosshair position available. Move crosshair first.")
+            return None
+
+    def _create_ray_line_at_crosshair(self):
+        """Creates a ray line starting at the current crosshair position."""
+        crosshair_time, crosshair_price = self.get_crosshair_position()
+        if crosshair_time is not None and crosshair_price is not None:
+            # Convert timestamp to datetime if needed
+            from datetime import datetime
+            if isinstance(crosshair_time, (int, float)):
+                # Convert timestamp to datetime
+                import pandas as pd
+                crosshair_time = pd.to_datetime(crosshair_time, unit='s')
+            
+            # Create ray line with default styling
+            line = self.ray_line(
+                start_time=crosshair_time,
+                value=crosshair_price,
+                color='#1E80F0',
+                width=0.5,
+                style='dashed',
+                text='R'
+            )
+            print(f"Created ray line at position: time={crosshair_time}, price={crosshair_price}")
+            return line
+        else:
+            print("No crosshair position available. Move crosshair first.")
+            return None
+
+    def _clear_all_drawings(self):
+        """Clears all drawings from the chart."""
+        if not hasattr(self, '_drawings') or not self._drawings:
+            print("No drawings to clear.")
+            return
+        
+        print(f"Clearing {len(self._drawings)} drawings...")
+        for drawing in self._drawings[:]:  # Iterate over copy to allow removal
+            try:
+                drawing.delete()
+                self._drawings.remove(drawing)
+            except Exception as e:
+                print(f"Error deleting drawing: {e}")
+        
+        print("All drawings cleared.")
+    
+    def clear_drawings(self):
+        """
+        Clears all drawings from the chart.
+        Public method for clearing drawings.
+        """
+        self._clear_all_drawings()
+    
+    def remove_drawing(self, drawing):
+        """
+        Removes a specific drawing from the chart.
+        
+        Args:
+            drawing: The drawing object to remove
+        """
+        if not hasattr(self, '_drawings'):
+            print("No drawings tracked.")
+            return
+        
+        if drawing in self._drawings:
+            try:
+                drawing.delete()
+                self._drawings.remove(drawing)
+                print("Drawing removed successfully.")
+            except Exception as e:
+                print(f"Error removing drawing: {e}")
+        else:
+            print("Drawing not found in tracked drawings.")
+    
+    def list_drawings(self):
+        """
+        Lists all tracked drawings.
+        
+        Returns:
+            List of drawing objects
+        """
+        if not hasattr(self, '_drawings'):
+            return []
+        
+        return self._drawings.copy()
+
     def watermark(self, text: str, font_size: int = 44, color: str = 'rgba(180, 180, 200, 0.5)'):
         """
         Adds a watermark to the chart.
@@ -869,6 +1145,59 @@ class AbstractChart(Candlestick, Pane):
                   ...{js_json(locals())}
               }}
           }})''')
+
+    # Drawing shortcut convenience methods
+    def draw_horizontal_line(self, price: NUM = None, **kwargs):
+        """
+        Draws a horizontal line. If price is not provided, uses current crosshair price.
+        
+        Args:
+            price: Price level for the horizontal line (optional)
+            **kwargs: Additional arguments for horizontal_line() method
+        """
+        if price is None:
+            crosshair_time, crosshair_price = self.get_crosshair_position()
+            if crosshair_price is None:
+                raise ValueError("No crosshair price available. Provide price or move crosshair first.")
+            price = crosshair_price
+        
+        return self.horizontal_line(price=price, **kwargs)
+
+    def draw_vertical_line(self, time: TIME = None, **kwargs):
+        """
+        Draws a vertical line. If time is not provided, uses current crosshair time.
+        
+        Args:
+            time: Time for the vertical line (optional)
+            **kwargs: Additional arguments for vertical_line() method
+        """
+        if time is None:
+            crosshair_time, crosshair_price = self.get_crosshair_position()
+            if crosshair_time is None:
+                raise ValueError("No crosshair time available. Provide time or move crosshair first.")
+            time = crosshair_time
+        
+        return self.vertical_line(time=time, **kwargs)
+
+    def draw_ray_line(self, start_time: TIME = None, value: NUM = None, **kwargs):
+        """
+        Draws a ray line. If parameters are not provided, uses current crosshair position.
+        
+        Args:
+            start_time: Start time for the ray line (optional)
+            value: Price value for the ray line (optional)
+            **kwargs: Additional arguments for ray_line() method
+        """
+        if start_time is None or value is None:
+            crosshair_time, crosshair_price = self.get_crosshair_position()
+            if crosshair_time is None or crosshair_price is None:
+                raise ValueError("No crosshair position available. Provide parameters or move crosshair first.")
+            if start_time is None:
+                start_time = crosshair_time
+            if value is None:
+                value = crosshair_price
+        
+        return self.ray_line(start_time=start_time, value=value, **kwargs)
 
     def legend(self, visible: bool = False, ohlc: bool = True, percent: bool = True, lines: bool = True,
                color: str = 'rgb(191, 195, 203)', font_size: int = 11, font_family: str = 'Monaco',

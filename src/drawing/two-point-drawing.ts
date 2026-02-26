@@ -35,4 +35,8 @@ export abstract class TwoPointDrawing extends Drawing {
     get p2() { return this.points[1]; }
 
     get hovered() { return this._hovered; }
+
+    onNextPoint(_point: Point | null): boolean {
+        return true;
+    }
 }

@@ -72,7 +72,6 @@ export class Box extends TwoPointDrawing {
             case InteractionState.DRAGGINGP4:
             case InteractionState.DRAGGING:
                 document.body.style.cursor = "grabbing";
-                document.body.addEventListener("mouseup", this._handleMouseUpInteraction);
                 this._subscribe("mouseup", this._handleMouseUpInteraction);
                 this.chart.applyOptions({handleScroll: false});
                 break;

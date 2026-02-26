@@ -9,7 +9,7 @@ import { PluginBase } from '../plugin-base';
 import { DiffPoint, Point } from './data-source';
 import { DrawingOptions, defaultOptions } from './options';
 import { DrawingPaneView } from './pane-view';
-import { DrawingTool } from './drawing-tool';
+import type { DrawingTool } from './drawing-tool';
 
 export enum InteractionState {
     NONE,
@@ -36,7 +36,7 @@ export abstract class Drawing extends PluginBase {
     protected _startDragPoint: Point | null = null;
     protected _latestHoverPoint: any | null = null;
 
-    protected static _mouseIsDown: boolean = false;
+    public static _mouseIsDown: boolean = false;
 
     public static hoveredObject: Drawing | null = null;
     public static lastHoveredObject: Drawing | null = null;
@@ -52,6 +52,10 @@ export abstract class Drawing extends PluginBase {
             ...options,
         };
         this._originalOptions = { ...this._options };
+    }
+
+    public onNextPoint(_point: Point | null): boolean {
+        return true;
     }
 
     updateAllViews() {
@@ -78,14 +82,21 @@ export abstract class Drawing extends PluginBase {
         this.requestUpdate();
     }
 
+    public updateCurrentPoint(point: Point) {
+        this.points[this.points.length - 1] = point;
+        this.requestUpdate();
+    }
+
     detach() {
+        if (Drawing.hoveredObject === this) Drawing.hoveredObject = null;
+        if (Drawing.lastHoveredObject === this) Drawing.lastHoveredObject = null;
         this._options.lineColor = 'transparent';
         this.requestUpdate();
         this.series.detachPrimitive(this);
         for (const s of this._listeners) {
             document.body.removeEventListener(s.name, s.listener);
         }
-
+        this._listeners = [];
     }
 
     public get points() {
@@ -101,7 +112,9 @@ export abstract class Drawing extends PluginBase {
         document.body.removeEventListener(name, callback);
 
         const toRemove = this._listeners.find((x) => x.name === name && x.listener === callback)
-        this._listeners.splice(this._listeners.indexOf(toRemove), 1);
+        if (toRemove) {
+            this._listeners.splice(this._listeners.indexOf(toRemove), 1);
+        }
     }
 
     _handleHoverInteraction(param: MouseEventParams) {
@@ -184,6 +197,14 @@ export abstract class Drawing extends PluginBase {
     protected abstract _onDrag(diff: DiffPoint): void;
     protected abstract _moveToState(state: InteractionState): void;
     protected abstract _mouseIsOverDrawing(param: MouseEventParams): boolean;
+
+    public get state(): InteractionState {
+        return this._state;
+    }
+
+    public get listeners(): any[] {
+        return this._listeners;
+    }
 
     public setSelected(selected: boolean): void {
         this._isSelected = selected;

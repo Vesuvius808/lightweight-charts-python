@@ -173,6 +173,33 @@ class Events:
             wrapper=lambda func, c, *args: func(c, *[float(a) if a != 'null' else None for a in args])
         )
 
+        self.crosshair_move = JSEmitter(chart, f'subscribe_crosshair_move{salt}',
+            lambda o: chart.run_script(f'''
+            let crosshairMoveHandler{salt} = (param) => {{
+                if (!param.point) return;
+                const time = {chart.id}.chart.timeScale().coordinateToTime(param.point.x)
+                const price = {chart.id}.series.coordinateToPrice(param.point.y);
+                window.callbackFunction(`subscribe_crosshair_move{salt}_~_${{time}};;;${{price}}`)
+            }}
+            {chart.id}.chart.subscribeCrosshairMove(crosshairMoveHandler{salt})
+            '''),
+            wrapper=lambda func, c, *args: crosshair_move_wrapper(func, c, *args)
+        )
+
+def crosshair_move_wrapper(func, chart, *args):
+    """
+    Wrapper function for crosshair move events that updates chart's internal
+    crosshair position tracking.
+    """
+    # Update chart's internal crosshair position
+    chart._crosshair_time = float(args[0]) if args[0] != 'null' else None
+    chart._crosshair_price = float(args[1]) if args[1] != 'null' else None
+    
+    # Call the user's function if provided
+    if func:
+        return func(chart, *[float(a) if a != 'null' else None for a in args])
+    return None
+
 class BulkRunScript:
     def __init__(self, script_func):
         self.enabled = False

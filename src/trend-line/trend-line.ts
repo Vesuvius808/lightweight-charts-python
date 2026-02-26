@@ -54,7 +54,7 @@ export class TrendLine extends TwoPointDrawing {
                 this._hovered = true;
                 this.requestUpdate();
                 this._subscribe("mousedown", this._handleMouseDownInteraction);
-                this._unsubscribe("mouseup", this._handleMouseDownInteraction);
+                this._unsubscribe("mouseup", this._handleMouseUpInteraction);
                 this.chart.applyOptions({handleScroll: true});
                 break;
 
@@ -124,6 +124,13 @@ export class TrendLine extends TwoPointDrawing {
         return distance <= tolerance
     }
 
+    detach() {
+        if (TrendLine._infoBox && TrendLine._infoBox.isVisible()) {
+            TrendLine._infoBox.hide();
+        }
+        super.detach();
+    }
+
     _handleHoverInteraction(param: MouseEventParams) {
         super._handleHoverInteraction(param);
 
@@ -147,8 +154,13 @@ export class TrendLine extends TwoPointDrawing {
             const priceFormatter = this.series.priceFormatter();
             const priceRange = Math.abs(p2.price - p1.price);
             let numBars = 0;
+            let startIndex = 0;
+            let endIndex = 0;
+
             if (p1.logical !== null && p2.logical !== null && p1.logical !== undefined && p2.logical !== undefined) {
                 numBars = Math.abs(p2.logical - p1.logical);
+                startIndex = p1.logical;
+                endIndex = p2.logical;
             }
             
             const baseContent = `
@@ -175,7 +187,7 @@ export class TrendLine extends TwoPointDrawing {
             infoBox.setPosition(posX, posY);
             infoBox.show();
 
-            this.drawingTool.toolBox.requestTrendlineCustomStats(priceRange, numBars);
+            this.drawingTool.toolBox.requestTrendlineCustomStats(priceRange, numBars, startIndex, endIndex);
 
         } else {
             if (Drawing.lastHoveredObject === this && infoBox.isVisible()) {

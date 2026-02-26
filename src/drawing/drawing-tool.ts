@@ -61,13 +61,25 @@ export class DrawingTool {
 
     delete(d: Drawing | null) {
         if (d == null) return;
+
+        
         const idx = this._drawings.indexOf(d);
         if (idx == -1) return;
         this._drawings.splice(idx, 1)
         if (this._selectedDrawing === d) {
             this._selectedDrawing = null;
         }
-        d.detach();
+        if (Drawing.hoveredObject === d) Drawing.hoveredObject = null;
+        if (Drawing.lastHoveredObject === d) Drawing.lastHoveredObject = null;
+        
+        // Force reset mouse state
+        Drawing._mouseIsDown = false;
+        
+        try {
+            d.detach();
+        } catch (e) {
+            // Silently handle detach failure
+        }
     }
 
     clearDrawings() {
@@ -105,17 +117,21 @@ export class DrawingTool {
             if (this._activeDrawing == null) {
                 if (this._drawingType == null) return;
 
+
                 this._activeDrawing = new this._drawingType(point, point);
                 this._activeDrawing.drawingTool = this;
                 this._series.attachPrimitive(this._activeDrawing);
                 if (this._drawingType == HorizontalLine) this._onClick(param);
             }
             else {
-                this._drawings.push(this._activeDrawing);
-                this.stopDrawing();
+                if (this._activeDrawing.onNextPoint(point)) {
 
-                if (!this._finishDrawingCallback) return;
-                this._finishDrawingCallback();
+                    this._drawings.push(this._activeDrawing);
+                    this.stopDrawing();
+
+                    if (!this._finishDrawingCallback) return;
+                    this._finishDrawingCallback();
+                }
             }
         } else {
             if (Drawing.hoveredObject) {
@@ -142,7 +158,6 @@ export class DrawingTool {
 
         const point = Drawing._eventToPoint(param, this._series);
         if (!point) return;
-        this._activeDrawing.updatePoints(null, point);
-        // this._activeDrawing.setSecondPoint(point);
+        this._activeDrawing.updateCurrentPoint(point);
     }
 }

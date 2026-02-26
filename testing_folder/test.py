@@ -36,12 +36,12 @@ def price_per_bar(price_range, bar_count):
 
 
 if __name__ == '__main__':
-    chart = Chart(toolbox=True, inner_width=1.0, inner_height=1.0) # Use full window
+    chart = Chart(toolbox=True, inner_width=1.0, inner_height=1.0, grid=False) # Use full window
     chart.legend(visible=True)
 
     # Add custom trendline calculations
     chart.toolbox.add_trendline_calculation("Price/Bar", price_per_bar)
-    
+
 
     sample_df = get_sample_data()
     chart.set(sample_df)
